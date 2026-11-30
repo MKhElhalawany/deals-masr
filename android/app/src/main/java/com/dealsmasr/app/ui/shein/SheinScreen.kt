@@ -107,6 +107,7 @@ class SheinViewModel(private val repo: SheinRepository, settings: SettingsStore)
     val state: StateFlow<SheinState> = combine(repo.cart, settings.settings) { c, s -> SheinState(c, s) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SheinState())
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    fun say(m: String) { messages.tryEmit(m) }
     var adding by mutableStateOf(false)
         private set
 
@@ -154,7 +155,7 @@ const val SHEIN_SLOGAN = "عروض مصر بتوفرلك منتجات شي إن 
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SheinScreen(sharedText: String?, onSharedConsumed: () -> Unit, onCheckout: () -> Unit, onOrders: () -> Unit = {}) {
+fun SheinScreen(sharedText: String?, onSharedConsumed: () -> Unit, onCheckout: () -> Unit, onOrders: () -> Unit = {}, onOpenLink: (String) -> Unit = {}) {
     val vm = appViewModel { SheinViewModel(it.shein, it.settings) }
     val s by vm.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -180,67 +181,18 @@ fun SheinScreen(sharedText: String?, onSharedConsumed: () -> Unit, onCheckout: (
 
     Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
         LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { SheinHero() }
             item {
-                androidx.compose.material3.OutlinedButton(onClick = onOrders, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    Text("📦 طلباتي ومتابعة الشحن")
-                }
-            }
-            item {
-                Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp), shape = RoundedCornerShape(20.dp)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("أضف منتج من SHEIN", style = MaterialTheme.typography.titleMedium)
-                        val labels = listOf("لينك منتج", "باج كاملة", "صورة", "اسم")
-                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                            labels.forEachIndexed { i, l ->
-                                SegmentedButton(selected = mode == i, onClick = { mode = i },
-                                    shape = SegmentedButtonDefaults.itemShape(i, labels.size)) { Text(l) }
-                            }
-                        }
-                        when (mode) {
-                            0, 1 -> OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(),
-                                placeholder = { Text(if (mode == 0) "الصق لينك المنتج من تطبيق أو موقع SHEIN" else "الصق لينك مشاركة الباج من SHEIN") },
-                                singleLine = true,
-                                supportingText = {
-                                    Text(if (mode == 0) "هنفتح المنتج على SHEIN السعودية ونحسب السعر على أعلى مقاس"
-                                    else "هنقرا كل منتجات الباج ونسعّر كل واحد على أعلى سعر")
-                                },
-                                trailingIcon = {
-                                    IconButton(onClick = { clipboard.getText()?.text?.let { input = it } }) { Icon(Icons.Outlined.ContentPaste, "لصق") }
-                                })
-                            2 -> Surface(onClick = {
-                                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant,
-                                modifier = Modifier.fillMaxWidth().height(140.dp)) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    if (pickedImage != null) NetImage(pickedImage.toString(), Modifier.fillMaxWidth().height(140.dp))
-                                    else Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Icon(Icons.Outlined.AddPhotoAlternate, null, Modifier.size(40.dp))
-                                        Text("اختار صورة المنتج (سكرين شوت)")
-                                    }
-                                }
-                            }
-                            else -> OutlinedTextField(input, { input = it }, Modifier.fillMaxWidth(),
-                                placeholder = { Text("اكتب اسم المنتج أو كلمات تصفه") })
-                        }
-                        if (mode >= 2) Text("المنتجات اللي بالصورة أو بالاسم فريقنا بيدوّر عليها ويبعتلك سعرها على واتساب.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (admin && mode != 1) OutlinedTextField(price, { v -> price = v.filter { it.isDigit() || it == '.' } }, Modifier.fillMaxWidth(),
-                            label = { Text("أدمن: سعر SHEIN السعودية الأصلي (اختياري)") }, suffix = { Text("ر.س") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
-                        Button(
-                            onClick = {
-                                val p = price.toDoubleOrNull()?.takeIf { it > 0 }
-                                when (mode) {
-                                    2 -> pickedImage?.let { vm.addImage(it, p, reset) }
-                                    3 -> vm.add(3, input, p, reset)
-                                    else -> vm.add(mode, input, p, reset)
-                                }
-                            },
-                            enabled = !vm.adding && (if (mode == 2) pickedImage != null else input.isNotBlank()),
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = SheinBlack, contentColor = Color.White),
-                        ) { Text(if (vm.adding) "جاري الإضافة…" else "أضف للسلة") }
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("🛍️ سلتك من شي إن", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                    Text("راجع طلباتك، وأكّد الطلب بعربون 50% — الباقي عند الاستلام.", style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        androidx.compose.material3.OutlinedButton(onClick = onOrders, modifier = Modifier.weight(1f)) { Text("📦 طلباتي") }
+                        androidx.compose.material3.OutlinedButton(onClick = {
+                            val u = clipboard.getText()?.text?.let { com.dealsmasr.app.core.SheinLink.firstUrl(it) }
+                            if (u != null && com.dealsmasr.app.core.SheinLink.isSheinUrl(u)) onOpenLink(u)
+                            else vm.say("انسخ لينك منتج أو باج من شي إن الأول")
+                        }, modifier = Modifier.weight(1f)) { Text("🔗 الصق لينك منتج/باج") }
                     }
                 }
             }
@@ -256,7 +208,7 @@ fun SheinScreen(sharedText: String?, onSharedConsumed: () -> Unit, onCheckout: (
                 item {
                     Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(Icons.Outlined.ShoppingBag, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("السلة فاضية — الصق رابط أي منتج من SHEIN", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("السلة فاضية — افتح شي إن ودوس «اعرض السعر بالمصري» على أي منتج", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

@@ -113,6 +113,32 @@ internal val CATEGORY_COLORS: Map<String, Color> = mapOf(
     "عربيات" to Color(0xFF37474F), "كتب ومكتبة" to Color(0xFF5D4037), "حيوانات أليفة" to Color(0xFFF4511E),
 )
 
+/** Shop-style sub-filters (like fashion apps): style, season and age for clothes; type for other departments. */
+val STYLE_FILTERS: Map<String, List<Pair<String, List<String>>>> = mapOf(
+    "ملابس" to listOf(
+        "كاجوال" to listOf("casual", "t-shirt", "tshirt", "jeans", "hoodie", "sweatshirt", "polo", "تيشيرت", "جينز", "هودي", "كاجوال"),
+        "خروج وسهرة" to listOf("dress", "formal", "blazer", "suit", "shirt", "evening", "party", "فستان", "بدلة", "قميص", "سهرة"),
+        "رياضي" to listOf("sport", "training", "gym", "running", "track", "active", "رياضي", "ترينج"),
+        "بيت ونوم" to listOf("pajama", "pyjama", "sleep", "lounge", "night", "بيجامة", "نوم"),
+        "شتوي" to listOf("jacket", "coat", "hoodie", "sweater", "pullover", "fleece", "winter", "جاكيت", "بلوفر", "شتوي"),
+        "صيفي" to listOf("short", "sleeveless", "summer", "linen", "swim", "شورت", "صيفي", "مايوه"),
+        "0–3 سنين" to listOf("baby", "infant", "newborn", "toddler", "0-3", "بيبي", "رضيع"),
+        "4–12 سنة" to listOf("kids", "boys", "girls", "junior", "4-", "8-", "ولادي", "بناتي", "اطفال"),
+        "مراهقين" to listOf("teen", "13-", "14-", "16", "مراهق"),
+    ),
+    "إلكترونيات" to listOf(
+        "فلاجشيب" to listOf("pro", "ultra", "max", "plus", "flagship"),
+        "اقتصادي" to listOf("lite", "mini", "basic", "a0", "a1", "redmi", "realme"),
+        "سماعات لاسلكي" to listOf("wireless", "bluetooth", "earbuds", "tws"),
+        "شواحن سريعة" to listOf("fast charg", "pd", "65w", "45w", "25w", "gan"),
+    ),
+    "البيت والمطبخ" to listOf(
+        "طبخ" to listOf("pan", "pot", "cookware", "طاسة", "حلة"),
+        "تخزين وتنظيم" to listOf("storage", "organizer", "container", "box", "تخزين"),
+        "مفروشات" to listOf("sheet", "pillow", "blanket", "duvet", "مفرش", "مخدة"),
+    ),
+)
+
 /** Keyword groups for the channel posts (they carry no category). */
 val CRAZY_CATS: List<Pair<String, List<String>>> = listOf(
     "ملابس" to listOf("تيشيرت", "قميص", "بنطلون", "فستان", "جاكيت", "هودي", "ملابس", "حذاء", "جزمة", "كوتشي", "shirt", "dress", "jeans", "shoes", "sneaker"),
@@ -180,7 +206,9 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
     var stores by remember(category) { mutableStateOf(setOf<String>()) }
     var minPct by rememberSaveable(category) { mutableStateOf(0) }
     var sort by rememberSaveable(category) { mutableStateOf("discount") }
-    val key = listOf(category, applied, stores.sorted().joinToString(), minPct, sort).joinToString("|")
+    var style by rememberSaveable(category) { mutableStateOf<String?>(null) }
+    val styles = STYLE_FILTERS[category.substringBefore('/')].orEmpty()
+    val key = listOf(category, applied, stores.sorted().joinToString(), minPct, sort, style).joinToString("|")
     val items = remember(key) { mutableStateListOf<DealDto>() }
     var page by remember(key) { mutableStateOf(0) }
     var loading by remember(key) { mutableStateOf(true) }
@@ -188,7 +216,7 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
     var error by remember(key) { mutableStateOf<String?>(null) }
     suspend fun load() {
         loading = true; error = null
-        runCatching { c.deals.categoryDeals(category, page, applied, stores, minPct, sort) }
+        runCatching { c.deals.categoryDeals(category, page, applied, stores, minPct, sort, styles.firstOrNull { it.first == style }?.second.orEmpty()) }
             .onSuccess { items.addAll(it.filter { d -> items.none { x -> x.id == d.id } }); end = it.size < 60; page++ }
             .onFailure { error = "مقدرناش نجيب العروض، اتأكد من النت" }
         loading = false
@@ -202,6 +230,7 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
             CATEGORY_MENU.firstOrNull { it.first == category.substringBefore('/') }?.let { (main, subs) ->
                 CategoryChips(subs, category.substringAfter('/', "").ifBlank { null }, { sub -> onOpenCategory(if (sub == null) main else "$main/$sub") }, "كل $main")
             }
+            if (styles.isNotEmpty()) CategoryChips(styles.map { it.first }, style, { style = it }, "كل الستايلات")
             androidx.compose.material3.OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                 placeholder = { Text("دوّر في ${category.substringAfter('/')}…") }, singleLine = true, shape = RoundedCornerShape(24.dp),
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
@@ -322,6 +351,16 @@ private fun CrazyCard(p: DealsRepository.TgPost, compact: Boolean, onOpen: () ->
                     Text("-${(100 * (p.oldPrice - p.price) / p.oldPrice).toInt()}%", fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
                 }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                p.url?.let { u -> runCatching { java.net.URI(u).host?.removePrefix("www.") }.getOrNull() }?.let { h ->
+                    androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(50)) {
+                        Text(h.take(18), style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp))
+                    }
+                    Spacer(Modifier.padding(2.dp))
+                }
+                Text(com.dealsmasr.app.ui.components.relativeTime(p.postedAt), style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             Text(p.text, style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
                 maxLines = if (compact) 3 else 8, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

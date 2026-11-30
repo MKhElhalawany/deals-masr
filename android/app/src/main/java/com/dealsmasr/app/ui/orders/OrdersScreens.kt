@@ -174,6 +174,14 @@ fun OrderDetailScreen(id: String, onBack: () -> Unit) {
         }
         val celebrate = o.confirmedAt != null && o.status !in setOf("cancelled") && settings != null && o.id !in settings!!.celebrated
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            val banner = when (o.status) {
+                "submitted" -> "⏳ طلبك وصلنا ومستني مراجعة العربون — هيتأكد هنا أول ما نراجعه" to MaterialTheme.colorScheme.secondaryContainer
+                "cancelled" -> "❌ الطلب اترفض. كلّم خدمة العملاء 01050038728" to MaterialTheme.colorScheme.errorContainer
+                else -> "✅ تم تأكيد الطلب بنجاح! لأي مشكلة: خدمة العملاء 01050038728" to MaterialTheme.colorScheme.primaryContainer
+            }
+            androidx.compose.material3.Surface(color = banner.second, shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)) {
+                Text(banner.first, style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth().padding(14.dp))
+            }
             CountdownCard(o, now)
             StatusTimeline(o.status)
             Text("المنتجات", style = MaterialTheme.typography.titleMedium)

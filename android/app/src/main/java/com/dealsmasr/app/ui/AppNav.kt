@@ -163,7 +163,8 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
                     onCart = { nav.navigate("shein_cart") }, onCheckout = { nav.navigate("checkout") })
             }
             composable("shein_cart") {
-                SheinScreen(sharedText, onSharedConsumed, onCheckout = { nav.navigate("checkout") }, onOrders = { nav.navigate("orders") })
+                SheinScreen(sharedText, onSharedConsumed, onCheckout = { nav.navigate("checkout") }, onOrders = { nav.navigate("orders") },
+                    onOpenLink = { u -> nav.navigate("shein?u=" + URLEncoder.encode(u, "UTF-8")) })
             }
             composable("orders") { OrdersScreen(onOrder = { nav.navigate("order/$it") }) }
             composable("assistant") {

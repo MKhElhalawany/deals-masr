@@ -259,12 +259,13 @@ class DealsRepository(
 
     /** Deals of one side-menu category ("main" or "main/sub"), straight from the server (always current). */
     suspend fun categoryDeals(category: String, page: Int = 0, query: String = "", stores: Set<String> = emptySet(),
-                              minPct: Int = 0, sort: String = "discount"): List<DealDto> {
+                              minPct: Int = 0, sort: String = "discount", anyOf: List<String> = emptyList()): List<DealDto> {
         val f = mutableListOf(if ('/' in category) "category=eq.${enc(category)}" else "category=like.${enc("$category/*")}")
         query.trim().split(Regex("\\s+")).filter { it.length >= 2 }.take(3).forEach { w ->
             f += "title=ilike.${enc("*" + w.replace(Regex("[(),*]"), "") + "*")}"
         }
         if (stores.isNotEmpty()) f += "store_id=in.(${stores.joinToString(",")})"
+        if (anyOf.isNotEmpty()) f += "or=(" + anyOf.joinToString(",") { "title.ilike.${enc("*" + it.replace(Regex("[(),*]"), "") + "*")}" } + ")"
         if (minPct > 0) f += "deal_pct=gte.$minPct"
         val order = when (sort) { "price_asc" -> "current_price.asc"; "price_desc" -> "current_price.desc"; "newest" -> "deal_since.desc"; else -> "deal_pct.desc.nullslast" }
         return rows(supabase.select("deals", "select=$cols&active=eq.true&${f.joinToString("&")}&order=$order&limit=60&offset=${page * 60}"))
@@ -279,7 +280,8 @@ class DealsRepository(
     /** "عروض مطرقعة": posts of the deal channels the server follows, newest first (all channels mixed). */
     suspend fun crazyPosts(beforeIso: String? = null, keywords: List<String> = emptyList(), catKeywords: List<String> = emptyList()): List<TgPost> =
         rows(supabase.select("tg_posts", "select=channel,post_id,text,url,image_url,price,old_price,posted_at" +
-            "&posted_at=not.is.null" + (beforeIso?.let { "&posted_at=lt.${enc(it)}" } ?: "") +
+            "&posted_at=gt.${enc(java.time.OffsetDateTime.now().minusDays(10).toString())}" +   // fresh deals only
+            (beforeIso?.let { "&posted_at=lt.${enc(it)}" } ?: "") +
             listOf(keywords, catKeywords).filter { it.isNotEmpty() }.let { groups ->
                 if (groups.isEmpty()) "" else "&and=(" + groups.joinToString(",") { g -> "or(" + g.joinToString(",") { "text.ilike.*${enc(it)}*" } + ")" } + ")"
             } +

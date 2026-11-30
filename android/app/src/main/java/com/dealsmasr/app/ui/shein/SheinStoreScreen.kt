@@ -107,6 +107,8 @@ import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import java.math.BigDecimal
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.buildJsonObject
@@ -167,6 +169,14 @@ private val CAMERA_JS = """
  */
 private val READ_JS = """
 (function(){
+  if(!window.__dmCam&&window.DMCAM){window.__dmCam=1;document.addEventListener('click',function(e){var t=e.target;
+    for(var i=0;i<6&&t&&t.getAttribute;i++,t=t.parentElement){var c=String((t.className&&t.className.baseVal!==undefined)?t.className.baseVal:(t.className||''));
+      if(/camera|imgsearch|image-?search|pic-?search|search-?img|photo-?search/i.test(c)){e.preventDefault();e.stopPropagation();DMCAM.tapped();return;}}},true);}
+  // whole bag (shared cart): price = SHEIN's "retail price" total
+  var bt=(document.body&&document.body.innerText)||'';
+  var bm=bt.match(/(سعر التجزئة|Retail Price)[^\d]{0,20}([\d٠-٩][\d٠-٩.,٫]*)/);
+  if(bm&&!/-p-\d{5,}/.test(location.href)){var bv=parseFloat(bm[2].replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/٫/g,'.').replace(/,/g,''));
+    return JSON.stringify({page:'product',bag:true,gid:'bag',url:location.href.split('#')[0],title:'باج شي إن',image:'',retail:bv,sar:true,egp:/(EGP|ج\.?\s?م)/.test(bt.slice(0,3000)),size:'',color:'',needSize:false,cur:bm[0]});}
   // read-only: we never change SHEIN's page (editing it during loading broke SHEIN's own scripts → white pages)
   var u=location.href, m=u.match(/-p-(\d{5,})/)||u.match(/goods_id=(\d{5,})/)||u.match(/\/goods\/(\d{5,})/);
   if(!m){var pe0=document.querySelector('[class*="price"]');return JSON.stringify({page:'list',cur:pe0?pe0.textContent.slice(0,30):''});}
@@ -186,6 +196,9 @@ private val READ_JS = """
       if(r){retail=parseFloat(r[1]); var sy=r[0].match(/"amountWithSymbol"\s*:\s*"([^"]*)"/); if(sy)cur=sy[1];}}}
   var sizeBox=Array.prototype.find.call(document.querySelectorAll('[class*="size"]'),function(e){return /(^|\s)(XXS|XS|S|M|L|XL|XXL|\d{2})(\s|$)/.test(e.textContent)&&e.children.length>2;});
   var startsFrom=/(تبدأ من|يبدأ من|ابتداء|From|Starting)/i.test(cur);   // price depends on a choice not made yet
+  var opts=document.querySelectorAll('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"] [class*="item"],[class*="sale-attr"] li,[class*="product-intro__size"] [class*="radio"]');
+  var picked1=Array.prototype.some.call(opts,function(o){return /active|selected|checked/i.test(String(o.className||''))||o.getAttribute('aria-checked')==='true';});
+  var mustPick=opts.length>1&&!picked1;
   var sar=/(ر\.?\s?س|SR|SAR|﷼|\u20C1)/i.test(cur), egp=/(EGP|ج\.?\s?م|جنيه|E£)/i.test(cur);
   function picked(re){var el=Array.prototype.find.call(document.querySelectorAll('[class*="active"],[class*="selected"],[aria-checked="true"],[aria-selected="true"]'),
     function(e){return re.test(e.className||'')||re.test((e.parentElement&&e.parentElement.className)||'')});
@@ -193,25 +206,34 @@ private val READ_JS = """
   var t=(document.querySelector('h1')||{}).textContent||(document.querySelector('meta[property="og:title"]')||{}).content||'';
   var img=(document.querySelector('meta[property="og:image"]')||{}).content||'';
   return JSON.stringify({page:'product',cur:String(cur).slice(0,30),gid:gid,url:u.split('#')[0],title:t.trim().slice(0,200),image:img,retail:retail,sar:sar,egp:egp,
-    size:picked(/size/i),color:picked(/colou?r/i),needSize:!!sizeBox||startsFrom,startsFrom:startsFrom});
+    size:picked(/size/i),color:picked(/colou?r/i),needSize:mustPick||(!!sizeBox&&!picked(/size/i)),startsFrom:startsFrom});
 })()
 """.trimIndent()
 
 private data class PageProduct(val gid: String, val url: String, val title: String, val image: String?, val retailSar: Double?,
-    val currencyOk: Boolean, val size: String, val color: String, val needSize: Boolean, val startsFrom: Boolean = false)
+    val currencyOk: Boolean, val size: String, val color: String, val needSize: Boolean, val startsFrom: Boolean = false, val bag: Boolean = false)
 
 private fun parse(o: JsonObject): PageProduct? {
     if (o["page"]?.jsonPrimitive?.contentOrNull != "product") return null
     fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     val egp = o["egp"]?.jsonPrimitive?.contentOrNull == "true"
     return PageProduct(s("gid"), s("url"), s("title"), s("image").ifBlank { null }?.let { if (it.startsWith("//")) "https:$it" else it },
-        o["retail"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 }, !egp, s("size"), s("color"), s("needSize") == "true", s("startsFrom") == "true")
+        o["retail"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 }, !egp, s("size"), s("color"), s("needSize") == "true", s("startsFrom") == "true", s("bag") == "true")
 }
 
 /** ad / analytics hosts that only slow SHEIN down on a phone (blocked inside our browser) */
 private val TRACKERS = listOf("google-analytics.com", "googletagmanager.com", "doubleclick.net", "googlesyndication.com", "googleadservices.com",
     "facebook.net", "connect.facebook.net", "analytics.tiktok.com", "criteo.com", "criteo.net", "bat.bing.com", "clarity.ms", "hotjar.com",
     "sc-static.net", "tr.snapchat.com", "ct.pinimg.com", "adjust.com", "appsflyer.com", "branch.io", "taboola.com", "outbrain.com")
+
+private const val SHEIN_IMGSEARCH = "https://m.shein.com/ar/imgsearch"
+
+/** SHEIN's camera button (photo search) → open it in Chrome, where it works */
+internal class CameraBridge {
+    var onCamera: () -> Unit = {}
+    @android.webkit.JavascriptInterface
+    fun tapped() { android.os.Handler(android.os.Looper.getMainLooper()).post { onCamera() } }
+}
 
 private const val GROUP_LINK = "https://chat.whatsapp.com/BgvVPa3GyLbI8yuVyonmlM"
 
@@ -225,6 +247,7 @@ internal object SheinWeb {
     private var ctxWrap: MutableContextWrapper? = null
     var lastUrl: String = "about:blank"   // nothing loaded until needed (SHEIN browsing itself happens in Chrome)
     val logs = ArrayList<Pair<String, String>>()   // kind to message (sent to our server for fixing problems)
+    val camera = CameraBridge()
 
     @SuppressLint("SetJavaScriptEnabled")
     fun get(activity: android.content.Context): WebView {
@@ -252,6 +275,7 @@ internal object SheinWeb {
             log("webview", "pkg=" + (androidx.webkit.WebViewCompat.getCurrentWebViewPackage(activity)?.versionName ?: "?") +
                 " xrw_allowlist=" + androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST) +
                 " ua=" + settings.userAgentString.takeLast(80))
+            if (SheinTabs.available(activity)) addJavascriptInterface(camera, "DMCAM")   // only "tapped()": SHEIN's camera → Chrome
             webViewClient = WebViewClient()   // keep pages inside (the screen sets its own client when shown)
             loadUrl(lastUrl, AR_HEADERS)
             view = this
@@ -389,25 +413,25 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
         }
     }
     // SHEIN itself opens in the phone's Chrome (fast, photo search works); our in-app view only prices the product
+    // SHEIN inside our app. Only its photo search (camera) opens in the phone's Chrome, where it works; the
+    // "اطلب بالجنيه" button there brings the product back here.
     val tabs = remember { SheinTabs.available(ctx) }
-    var inApp by rememberSaveable { mutableStateOf(initialUrl != null || !tabs) }
-    LaunchedEffect(initialUrl) {
-        if (initialUrl != null) { inApp = true; product = null; message = null; web.loadUrl(toSaudi(initialUrl), AR_HEADERS) }
-        else if (tabs && !SheinTabs.autoOpened) { SheinTabs.autoOpened = true; SheinTabs.open(ctx) }
-        else if (!tabs && (web.url.isNullOrBlank() || web.url == "about:blank")) web.loadUrl(SHEIN_SA, AR_HEADERS)
+    SheinWeb.camera.onCamera = {
+        if (tabs) { message = "البحث بالصورة بيفتح في كروم — لما تلاقي المنتج دوس 🛍️ «اطلب بالجنيه» فوق"; SheinTabs.open(ctx, SHEIN_IMGSEARCH) }
     }
-    BackHandler(enabled = inApp && web.canGoBack()) { web.goBack() }
+    LaunchedEffect(initialUrl) {
+        if (initialUrl != null) { product = null; message = null; web.loadUrl(toSaudi(initialUrl), AR_HEADERS) }
+        else if (web.url.isNullOrBlank() || web.url == "about:blank") web.loadUrl(SHEIN_SA, AR_HEADERS)
+    }
+    BackHandler(enabled = web.canGoBack()) { web.goBack() }
+    var showPrice by remember { mutableStateOf(false) }
+    var fabOpen by remember { mutableStateOf(false) }
+    val bump = remember { androidx.compose.animation.core.Animatable(1f) }
+    val snack = remember { androidx.compose.material3.SnackbarHostState() }
+    LaunchedEffect(product?.url) { showPrice = false }
 
     Box(Modifier.fillMaxSize()) {
-        if (!inApp) SheinLanding(onOpen = { SheinTabs.open(ctx) })
-        else Column(Modifier.fillMaxSize()) {
-            if (tabs) Surface(color = Color(0xFF1E1B4B)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("اختار المقاس/اللون هنا وهيظهرلك السعر بالجنيه", color = Color.White, style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.weight(1f))
-                    TextButton(onClick = { SheinTabs.open(ctx, SheinWeb.lastUrl.takeIf { it.startsWith("https") } ?: SheinTabs.HOME) }) { Text("رجوع لشي إن", color = Gold) }
-                }
-            }
+        Column(Modifier.fillMaxSize()) {
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             otherCurrency?.let { country ->
                 Surface(color = MaterialTheme.colorScheme.errorContainer) {
@@ -419,56 +443,84 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             message?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) }
             AndroidView({ (web.parent as? ViewGroup)?.removeView(web); web }, Modifier.weight(1f).fillMaxWidth())
             product?.let { p ->
-                val waitSize = (p.needSize && p.size.isBlank()) || p.startsFrom
-                val each = p.retailSar?.takeIf { p.currencyOk && !waitSize }?.let { SheinPricing.line(BigDecimal(it.toString()), 1, cfg).lineTotalEgp }
-                Surface(tonalElevation = 6.dp, shadowElevation = 8.dp) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            when {
-                                waitSize -> Text("اختار المقاس/النوع من فوق وهيظهرلك السعر لحد باب بيتك", style = MaterialTheme.typography.bodyMedium)
-                                each != null -> {
-                                    Text("السعر لحد باب بيتك", style = MaterialTheme.typography.labelMedium)
-                                    Text(Money.egp(each), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
-                                        color = MaterialTheme.colorScheme.primary)
-                                    Text("+ ${Money.egp(cfg.deliveryFeeEgp)} شحن ثابت · الدفع عند الاستلام", style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                val waitSize = p.needSize || p.startsFrom
+                val unit = p.retailSar?.takeIf { p.currencyOk && !waitSize }
+                val each = unit?.let { SheinPricing.line(BigDecimal(it.toString()), 1, cfg).lineTotalEgp }
+                Surface(tonalElevation = 6.dp, shadowElevation = 10.dp, color = MaterialTheme.colorScheme.surface) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        if (!showPrice || each == null) {
+                            // one clear button with the Egyptian flag
+                            Button(onClick = {
+                                if (waitSize) message = if (p.bag) "لحظة… بنقرا الباج" else "⚠️ اختار المقاس واللون (أو العدد) من صفحة المنتج الأول"
+                                else if (each == null) message = "لحظة… بنقرا السعر من شي إن"
+                                else { message = null; showPrice = true }
+                            }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
+                                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color(0xFF1E1B4B), contentColor = Color.White)) {
+                                Text("🇪🇬", style = MaterialTheme.typography.titleLarge)
+                                Spacer(Modifier.width(8.dp))
+                                Text(if (p.bag) "اعرض سعر الباج كلها بالمصري" else "اعرض السعر بالمصري", fontWeight = FontWeight.Black,
+                                    style = MaterialTheme.typography.titleMedium)
+                            }
+                            if (waitSize && !p.bag) Text("اختار المقاس/اللون/العدد في شي إن الأول، وبعدين دوس الزرار", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
+                        } else Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(if (p.bag) "🇪🇬 الباج كلها لحد باب بيتك" else "🇪🇬 السعر لحد باب بيتك", style = MaterialTheme.typography.labelMedium)
+                                Text(Money.egp(each), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
+                                    color = MaterialTheme.colorScheme.primary)
+                                Text("+ ${Money.egp(cfg.deliveryFeeEgp)} شحن ثابت للطلب", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Button(onClick = {
+                                busy = true
+                                scope.launch {
+                                    val r = c.shein.addFromBrowser(p.url, if (p.bag) "باج شي إن كاملة" else p.title, p.image, unit!!,
+                                        if (p.bag) "" else p.size, if (p.bag) "" else p.color, 1)
+                                    busy = false
+                                    if (r is AddResult.Error) message = r.message else {
+                                        showPrice = false
+                                        launch { bump.animateTo(1.5f, androidx.compose.animation.core.tween(160)); bump.animateTo(1f, androidx.compose.animation.core.spring(0.35f)) }
+                                        if (snack.showSnackbar("اتضاف للسلة 🛒", "روح للسلة", duration = androidx.compose.material3.SnackbarDuration.Short) ==
+                                            androidx.compose.material3.SnackbarResult.ActionPerformed) onCart()
+                                    }
                                 }
-                                else -> Text("لحظة… بنحسب السعر", style = MaterialTheme.typography.bodyMedium)
+                            }, enabled = !busy, modifier = Modifier.height(54.dp), shape = RoundedCornerShape(16.dp)) {
+                                Text(if (busy) "لحظة…" else "أضف للسلة 🛒", style = MaterialTheme.typography.titleMedium)
                             }
-                        }
-                        Button(onClick = {
-                            busy = true
-                            scope.launch {
-                                val unit = p.retailSar?.takeIf { p.currencyOk }
-                                val r = if (unit != null) c.shein.addFromBrowser(p.url, p.title, p.image, unit, p.size, p.color, 1)
-                                else c.shein.addByUrl(p.url, null)
-                                busy = false
-                                if (r is AddResult.Error) message = r.message else onCheckout()
-                            }
-                        }, enabled = !busy && !waitSize, modifier = Modifier.height(52.dp)) {
-                            Text(if (busy) "لحظة…" else "اطلب ✓", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
             }
         }
-        // round action buttons (WhatsApp · how to order · our group · cart)
-        Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = if (product != null) 96.dp else 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            RoundAction(Icons.AutoMirrored.Outlined.Chat, "كلّمنا", Color(0xFF25D366)) {
-                openUrl(ctx, "https://wa.me/${settings?.whatsappNumber ?: "201050038728"}")
-            }
-            RoundAction(Icons.Outlined.Groups, "جروبنا", Color(0xFF128C7E)) { openUrl(ctx, GROUP_LINK) }
-            RoundAction(Icons.Outlined.ContentPaste, "الصق لينك", Color(0xFF5B2A86)) {
-                val u = clipboard.getText()?.text?.let { SheinLink.firstUrl(it) }
-                if (u != null && SheinLink.isSheinUrl(u)) { product = null; message = null; web.loadUrl(toSaudi(u), AR_HEADERS) }
-                else message = "انسخ لينك منتج من شي إن الأول، وبعدين دوس «الصق لينك»"
-            }
-            RoundAction(Icons.AutoMirrored.Outlined.HelpOutline, "إزاي أطلب", Gold) { howTo = true }
-            BadgedBox(badge = { if (cart.isNotEmpty()) Badge { Text("${cart.size}") } }) {
-                RoundAction(Icons.Outlined.ShoppingCart, "السلة", Color(0xFF0E1B3D), onCart)
+        // cart: always visible, bounces when something is added
+        BadgedBox(badge = { if (cart.isNotEmpty()) Badge { Text("${cart.size}") } },
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 64.dp, end = 10.dp)
+                .graphicsLayer(scaleX = bump.value, scaleY = bump.value)) {
+            Surface(onClick = onCart, shape = CircleShape, color = Color(0xFF1E1B4B), shadowElevation = 6.dp, modifier = Modifier.size(46.dp)) {
+                Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.ShoppingCart, "السلة", tint = Color.White) }
             }
         }
+        // one small button that opens: WhatsApp · our group · paste link (doesn't cover the page)
+        Column(Modifier.align(Alignment.BottomStart).padding(start = 10.dp, bottom = if (product != null) 110.dp else 76.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (fabOpen) {
+                RoundAction(Icons.AutoMirrored.Outlined.Chat, "كلّمنا", Color(0xFF25D366)) { fabOpen = false; openUrl(ctx, "https://wa.me/${settings?.whatsappNumber ?: "201050038728"}") }
+                RoundAction(Icons.Outlined.Groups, "جروبنا", Color(0xFF128C7E)) { fabOpen = false; openUrl(ctx, GROUP_LINK) }
+                RoundAction(Icons.Outlined.ContentPaste, "الصق لينك", Color(0xFF5B2A86)) {
+                    fabOpen = false
+                    val u = clipboard.getText()?.text?.let { SheinLink.firstUrl(it) }
+                    if (u != null && SheinLink.isSheinUrl(u)) { product = null; message = null; web.loadUrl(toSaudi(u), AR_HEADERS) }
+                    else message = "انسخ لينك منتج أو باج من شي إن الأول، وبعدين دوس «الصق لينك»"
+                }
+            }
+            Surface(onClick = { fabOpen = !fabOpen }, shape = CircleShape, color = if (fabOpen) Color(0xFF555555) else Color(0xFF25D366),
+                shadowElevation = 6.dp, modifier = Modifier.size(44.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(if (fabOpen) Icons.Outlined.Close else Icons.AutoMirrored.Outlined.Chat, null, tint = Color.White)
+                }
+            }
+        }
+        androidx.compose.material3.SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = 120.dp))
     }
 
     if (howTo) {

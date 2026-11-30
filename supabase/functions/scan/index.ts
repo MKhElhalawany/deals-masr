@@ -296,23 +296,32 @@ async function whatsappOwner(o: any) {
   const key = Deno.env.get("CALLMEBOT_APIKEY") ?? "", phone = (Deno.env.get("OWNER_WHATSAPP") ?? "201050038728").replace(/\D/g, "");
   if (!key) return false;
   const items: any[] = Array.isArray(o.items) ? o.items : [];
+  if (!o.deposit_path) return false;   // waits for the 50% deposit screenshot
+  const sign = await fetch(`${URL_}/storage/v1/object/sign/${o.deposit_path}`, { method: "POST",
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 14 * 86400 }) })
+    .then((r) => r.ok ? r.json() : null).catch(() => null);
+  const photo = sign?.signedURL ? `${URL_}/storage/v1${sign.signedURL}` : "(مفيش صورة)";
+  const link = async (d: string) => `${URL_}/functions/v1/scan?job=decide&id=${o.id}&d=${d}&t=${await decideToken(o.id, d)}`;
   const lines = items.map((it, i) => [
     `${i + 1}) ${String(it.title ?? "").slice(0, 90)}`,
     `المقاس: ${it.size || "-"} | اللون: ${it.color || "-"} | الكمية: ${it.quantity ?? 1}`,
     `السعر: ${it.lineTotalEgp ?? it.line_total_egp ?? "-"} ج.م`,
     String(it.productUrl ?? it.product_url ?? ""),
   ].filter(Boolean).join("\n"));
-  const text = [`🛍️ طلب شي إن جديد #${o.id}`, `العميل: ${o.customer_name} — ${o.customer_phone}`, `العنوان: ${o.address ?? "-"}`,
-    ...lines, `الشحن: ${o.delivery_fee_egp} ج.م`, `💰 الإجمالي: ${o.total_egp} ج.م (الدفع عند الاستلام)`].join("\n").slice(0, 3500);
+  const text = [`🛍️ طلب شي إن جديد #${o.id}`, `العميل: ${o.customer_name} — ${o.customer_phone}` + (o.phone2 ? ` / ${o.phone2}` : ""),
+    `العنوان: ${o.address ?? "-"}`, ...lines, `الشحن: ${o.delivery_fee_egp} ج.م`, `💰 الإجمالي: ${o.total_egp} ج.م`,
+    `💵 العربون (50%): ${o.deposit_egp} ج.م — صورة التحويل: ${photo}`,
+    `✅ تأكيد الطلب: ${await link("confirm")}`, `❌ رفض الطلب: ${await link("reject")}`].join("\n").slice(0, 3800);
   const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${phone}&apikey=${encodeURIComponent(key)}&text=${encodeURIComponent(text)}`,
     { signal: AbortSignal.timeout(15_000) }).catch(() => null);
   return !!r?.ok;
 }
 
 async function runOrder(id: string) {
-  const o = (await select(`orders?select=id,user_id,status,customer_name,customer_phone,address,items,delivery_fee_egp,total_egp&id=eq.${encodeURIComponent(id)}`))[0];
+  const o = (await select(`orders?select=id,user_id,status,customer_name,customer_phone,phone2,address,items,delivery_fee_egp,total_egp,deposit_path,deposit_egp,owner_notified&id=eq.${encodeURIComponent(id)}`))[0];
   if (!o) return { skipped: true };
-  const wa = o.status === "submitted" ? await whatsappOwner(o) : false;
+  const wa = o.status === "submitted" && !o.owner_notified ? await whatsappOwner(o) : false;
+  if (wa) await rest("PATCH", `orders?id=eq.${o.id}`, { owner_notified: true });
   if (!pushEnabled()) return { skipped: "push off", whatsapp: wa };
   if (o.status === "confirmed") {
     const toks = (await select(`device_tokens?select=token&enabled=eq.true&user_id=eq.${o.user_id}`)).map((t: any) => t.token);
@@ -433,7 +442,26 @@ function sameSecret(a: string, b: string) {
   return d === 0;
 }
 
+async function decideToken(id: string, d: string) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(CRON_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`${id}:${d}`)));
+  return [...sig.slice(0, 12)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+async function decide(u: URL): Promise<Response> {
+  const id = u.searchParams.get("id") ?? "", d = u.searchParams.get("d") ?? "", t = u.searchParams.get("t") ?? "";
+  const page = (msg: string) => new Response(`<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;text-align:center;padding:40px"><h2>${msg}</h2><p>عروض مصر</p></body></html>`,
+    { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  if (!/^[A-Z0-9]{6,20}$/.test(id) || !["confirm", "reject"].includes(d) || !CRON_SECRET || !sameSecret(t, await decideToken(id, d))) return page("اللينك ده مش صحيح");
+  const o = (await select(`orders?select=id,status&id=eq.${id}`))[0];
+  if (!o) return page("الطلب مش موجود");
+  if (o.status !== "submitted") return page(`الطلب #${id} حالته دلوقتي: ${o.status}`);
+  await rest("PATCH", `orders?id=eq.${id}`, { status: d === "confirm" ? "confirmed" : "cancelled" });
+  return page(d === "confirm" ? `✅ تم تأكيد الطلب #${id} — العميل هيشوف التأكيد في الأبليكيشن` : `❌ تم رفض الطلب #${id}`);
+}
+
 Deno.serve(async (req) => {
+  { const u = new URL(req.url); if (req.method === "GET" && u.searchParams.get("job") === "decide") return await decide(u); }
   if (!CRON_SECRET || !sameSecret(req.headers.get("x-cron-secret") ?? "", CRON_SECRET)) return new Response("forbidden", { status: 403 });
   const body = await req.json().catch(() => ({}));
   try {

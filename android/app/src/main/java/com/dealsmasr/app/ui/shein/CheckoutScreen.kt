@@ -36,6 +36,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dealsmasr.app.core.SheinPricingConfig
 import com.dealsmasr.app.ui.appContainer
 import com.dealsmasr.app.ui.components.userMessage
+import com.dealsmasr.app.core.Money
+import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.text.font.FontWeight
 import kotlinx.coroutines.launch
 
 private val EG_PHONE = Regex("""^(\+?20|0)?1[0125]\d{8}$""")
@@ -44,72 +47,95 @@ private val EG_PHONE = Regex("""^(\+?20|0)?1[0125]\d{8}$""")
 @Composable
 fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
     val c = appContainer()
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val cart by c.shein.cart.collectAsStateWithLifecycle(emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
+    var phone2 by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
-    var notes by remember { mutableStateOf("") }
+    var proof by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var placedId by remember { mutableStateOf<String?>(null) }   // order saved, deposit photo still to send
+    var depositInfo by remember { mutableStateOf("حوّل العربون على فودافون كاش أو إنستاباي على رقم 01050038728، وصوّر التحويل وارفعه هنا.") }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { if (it != null) proof = it }
 
     LaunchedEffect(settings != null) {
         settings?.let { if (name.isEmpty()) { name = it.customerName; phone = it.customerPhone; address = it.customerAddress } }
     }
+    LaunchedEffect(Unit) {
+        runCatching { c.supabase.select("app_config", "select=value&key=eq.deposit_info") }.getOrNull()
+            ?.let { runCatching { c.api.json.parseToJsonElement(it).let { e -> (e as kotlinx.serialization.json.JsonArray)[0]
+                .let { r -> (r as kotlinx.serialization.json.JsonObject)["value"].let { v -> (v as kotlinx.serialization.json.JsonPrimitive).content } } } }.getOrNull() }?.let { depositInfo = it }
+    }
     val cfg = settings?.pricing ?: SheinPricingConfig()
     val b = c.shein.breakdown(cart, cfg)
     val phoneOk = EG_PHONE.matches(phone.replace(" ", ""))
+    val phone2Ok = phone2.isBlank() || EG_PHONE.matches(phone2.replace(" ", ""))
+    val deposit = b?.totalEgp?.divide(java.math.BigDecimal(2), 0, java.math.RoundingMode.UP)
+
+    suspend fun sendProof(id: String): Boolean {
+        val p = proof ?: return false
+        return c.shein.uploadDeposit(id, p).fold({ true }, { error = it.message ?: "مقدرناش نرفع صورة التحويل"; false })
+    }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("إتمام طلب SHEIN") },
+        TopAppBar(title = { Text("تأكيد طلب شي إن") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
     }) { pad ->
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("الاسم") }, singleLine = true)
-            OutlinedTextField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' } }, Modifier.fillMaxWidth(),
-                label = { Text("رقم الموبايل") }, singleLine = true, isError = phone.isNotEmpty() && !phoneOk,
-                supportingText = { if (phone.isNotEmpty() && !phoneOk) Text("اكتب رقم موبايل مصري صحيح (01xxxxxxxxx)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-            OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("العنوان بالتفصيل") }, minLines = 2)
-            OutlinedTextField(notes, { notes = it }, Modifier.fillMaxWidth(), label = { Text("ملاحظات على الطلب (اختياري)") },
-                placeholder = { Text("مثلاً: المقاس، اللون، ميعاد مناسب للتوصيل…") }, minLines = 2)
-            Card(shape = RoundedCornerShape(16.dp)) {
+            Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${cart.size} منتج", style = MaterialTheme.typography.titleMedium)
+                    Text("🛍️ ${cart.size} منتج في الباج", style = MaterialTheme.typography.titleMedium)
                     if (b != null) BreakdownRows(b.sarTotal, b.convertedEgp, b.extraEgp, b.subtotalEgp, b.deliveryFeeEgp, b.totalEgp, cfg)
                     else Text("السلة غير جاهزة", color = MaterialTheme.colorScheme.error)
+                    Text("🚚 الاستلام خلال 25–${settings?.countdownDays ?: 35} يوم من تأكيد الطلب", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Text("بعد التأكيد طلبك بيوصلنا على طول وهنكلمك واتساب. الدفع عند الاستلام، والتوصيل خلال 25–${settings?.countdownDays ?: 35} يوم من تأكيد الطلب.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("الاسم بالكامل") }, singleLine = true)
+            OutlinedTextField(phone, { phone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' } }, Modifier.fillMaxWidth(),
+                label = { Text("رقم الموبايل") }, singleLine = true, isError = phone.isNotEmpty() && !phoneOk,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+            OutlinedTextField(phone2, { phone2 = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' } }, Modifier.fillMaxWidth(),
+                label = { Text("رقم موبايل تاني (اختياري)") }, singleLine = true, isError = !phone2Ok,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
+            OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("العنوان بالتفصيل (المحافظة، المنطقة، الشارع)") }, minLines = 2)
+            // 50% deposit
+            Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("💵 عربون 50% لتأكيد الطلب: ${deposit?.let { Money.egp(it) } ?: "-"}", style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Black)
+                    Text(depositInfo, style = MaterialTheme.typography.bodyMedium)
+                    Text("الباقي (${b?.totalEgp?.subtract(deposit ?: java.math.BigDecimal.ZERO)?.let { Money.egp(it) } ?: "-"}) عند الاستلام.",
+                        style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.OutlinedButton(onClick = {
+                        pick.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if (proof == null) "📎 ارفع سكرين شوت التحويل" else "✓ اتختارت صورة التحويل (تغيير)") }
+                    proof?.let { com.dealsmasr.app.ui.components.NetImage(it.toString(), Modifier.fillMaxWidth().height(160.dp)) }
+                }
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 onClick = {
                     busy = true; error = null
                     scope.launch {
-                        runCatching { c.shein.submitOrder(name.trim(), phone.replace(" ", ""), address.trim(), notes.trim()) }
-                            .onSuccess { order ->
-                                // the server sends the order to the owner's WhatsApp by itself (when set up);
-                                // otherwise (or if the order didn't reach the server) the customer's WhatsApp sends it
-                                val auto = order.synced && runCatching {
-                                    c.supabase.select("app_config", "select=value&key=eq.order_whatsapp_auto").contains("true")
-                                }.getOrDefault(false)
-                                if (!auto) {
-                                    val images = c.shein.itemsOf(order).mapNotNull { it.localImagePath }
-                                    WhatsApp.sendOrder(ctx, order.whatsappText, settings?.whatsappNumber.orEmpty(),
-                                        if (order.synced) emptyList() else images)
-                                }
-                                onPlaced(order.id)
-                            }
-                            .onFailure { error = it.userMessage() }
+                        val id = placedId ?: runCatching {
+                            c.shein.submitOrder(name.trim(), phone.replace(" ", ""), address.trim(), "", phone2.replace(" ", ""))
+                        }.fold({ o -> if (!o.synced) { error = "مفيش اتصال بالسيرفر دلوقتي، جرب تاني"; null } else o.id }, { error = it.userMessage(); null })
+                        if (id != null) {
+                            placedId = id
+                            if (sendProof(id)) onPlaced(id)
+                        }
                         busy = false
                     }
                 },
-                enabled = !busy && b != null && name.isNotBlank() && phoneOk,
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-            ) { Text(if (busy) "جاري الإرسال…" else "تأكيد الطلب") }
+                enabled = !busy && (b != null || placedId != null) && name.isNotBlank() && phoneOk && phone2Ok && address.isNotBlank() && proof != null,
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+            ) { Text(if (busy) "جاري الإرسال…" else if (placedId != null) "إعادة إرسال صورة التحويل" else "أكّد الطلب وابعت العربون") }
+            Text("بعد ما نراجع التحويل هيوصلك تأكيد الطلب هنا في الأبليكيشن. لأي مشكلة: خدمة العملاء 01050038728",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

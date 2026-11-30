@@ -313,7 +313,30 @@ class SheinRepository(
     }
 
     /** Creates the order locally, submits it to the backend if configured, clears the cart. */
-    suspend fun submitOrder(name: String, phone: String, address: String, notes: String = ""): OrderEntity {
+    private val phone2ById = HashMap<String, String>()
+
+    /** 50% deposit transfer screenshot → our server (it notifies the owner on WhatsApp). */
+    suspend fun uploadDeposit(orderId: String, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 1400) sample *= 2
+            val bmp = context.contentResolver.openInputStream(uri)?.use {
+                android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+            } ?: error("صورة التحويل مش واضحة")
+            val out = java.io.ByteArrayOutputStream()
+            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, out)
+            val o = apiProvider.json.parseToJsonElement(supabase.fn("api", buildJsonObject {
+                put("action", "order_deposit"); put("order_id", orderId)
+                put("image", android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP))
+            })).jsonObject
+            o["error"]?.jsonPrimitive?.contentOrNull?.let { error(it) }
+            Unit
+        }
+    }
+
+    suspend fun submitOrder(name: String, phone: String, address: String, notes: String = "", phone2: String = ""): OrderEntity {
         val s = settings.current()
         val items = cartDao.all()
         require(items.isNotEmpty()) { "السلة فاضية" }
@@ -321,6 +344,7 @@ class SheinRepository(
         val cloud = cloudEnabled()
         val b = breakdown(items, cfg) ?: throw IllegalStateException("بعض المنتجات لم يتم تسعيرها بعد")
         val id = UUID.randomUUID().toString().replace("-", "").take(10).uppercase()
+        if (phone2.isNotBlank()) phone2ById[id] = phone2.filter { it.isDigit() || it == '+' }
         val createdAt = now()
         val snaps = items.zip(b.lines).map { (i, l) ->
             OrderItemSnapshot(i.displayTitle(), i.productUrl ?: i.saUrl, i.imageUrl, i.localImagePath, i.size, i.color,
@@ -374,6 +398,7 @@ class SheinRepository(
             put("customer_phone", kotlinx.serialization.json.JsonPrimitive(order.customerPhone.filter { it.isDigit() || it == '+' }))
             order.address?.let { put("address", kotlinx.serialization.json.JsonPrimitive(it)) }
             order.notes?.let { put("notes", kotlinx.serialization.json.JsonPrimitive(it)) }
+            phone2ById[order.id]?.let { put("phone2", kotlinx.serialization.json.JsonPrimitive(it)) }
             put("items", items)
             put("subtotal_egp", kotlinx.serialization.json.JsonPrimitive(BigDecimal(order.subtotalEgp)))
             put("delivery_fee_egp", kotlinx.serialization.json.JsonPrimitive(BigDecimal(order.deliveryFeeEgp)))

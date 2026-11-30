@@ -103,6 +103,25 @@ async function sameProduct<T extends { title: string; price: number }>(title: st
   return pool.filter((p) => similarity(p.title, title) >= 0.75 && p.price > price * 0.4 && p.price < price * 2.5);
 }
 
+/** Customer's 50% deposit screenshot → private storage, then the owner is notified (WhatsApp) by the scan function. */
+async function orderDeposit(b: any, uid: string) {
+  const id = String(b.order_id ?? "");
+  const data = String(b.image ?? "");
+  if (!/^[A-Z0-9]{6,20}$/.test(id)) return { error: "طلب غير صحيح" };
+  if (data.length < 100 || data.length > 3_000_000 || !/^[A-Za-z0-9+/=]+$/.test(data)) return { error: "صورة التحويل مش واضحة" };
+  const o = (await rest("GET", `orders?select=id,user_id,total_egp,status&id=eq.${id}`))[0];
+  if (!o || o.user_id !== uid) return { error: "الطلب مش موجود" };
+  const bytes = Uint8Array.from(atob(data), (ch) => ch.charCodeAt(0));
+  const up = await fetch(`${URL_}/storage/v1/object/deposits/${id}.jpg`, { method: "POST",
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "image/jpeg", "x-upsert": "true" }, body: bytes });
+  if (!up.ok) return { error: "مقدرناش نرفع الصورة، جرب تاني", detail: (await up.text()).slice(0, 120) };
+  await rest("PATCH", `orders?id=eq.${id}`, { deposit_path: `deposits/${id}.jpg`, deposit_egp: Math.round(Number(o.total_egp) / 2) }, "return=minimal");
+  const secret = Deno.env.get("CRON_SECRET");
+  if (secret) await fetch(`${URL_}/functions/v1/scan`, { method: "POST", signal: AbortSignal.timeout(20_000),
+    headers: { "Content-Type": "application/json", "x-cron-secret": secret }, body: JSON.stringify({ job: "order", id }) }).catch(() => null);
+  return { ok: true };
+}
+
 /** Photo → the words SHEIN's search understands (free AI vision), so a photo search works inside the app. */
 async function imageQuery(b: any) {
   const data = String(b.image ?? "");
@@ -352,6 +371,7 @@ Deno.serve(async (req) => {
     else if (b.action === "chat") out = await chat(b, uid);
     else if (b.action === "status") out = { ai: geminiConfigured() };
     else if (b.action === "image_query") out = await imageQuery(b);
+    else if (b.action === "order_deposit") out = await orderDeposit(b, uid);
     else if (b.action === "client_log") {   // in-app browser diagnostics (max 20 short lines per call)
       const rows = (Array.isArray(b.logs) ? b.logs : []).slice(0, 20).map((l: any) => ({ user_id: uid,
         kind: String(l.kind ?? "").slice(0, 30), message: String(l.message ?? "").slice(0, 500),
