@@ -250,6 +250,9 @@ internal object SheinWeb {
             settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
             setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
             setBackgroundColor(android.graphics.Color.WHITE)
+            log("webview", "pkg=" + (androidx.webkit.WebViewCompat.getCurrentWebViewPackage(activity)?.versionName ?: "?") +
+                " xrw_allowlist=" + androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST) +
+                " ua=" + settings.userAgentString.takeLast(80))
             webViewClient = WebViewClient()   // keep pages inside (the screen sets its own client when shown)
             loadUrl(lastUrl, AR_HEADERS)
             view = this
