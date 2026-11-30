@@ -139,6 +139,28 @@ async function imageQuery(b: any) {
   return { error: "معرفناش نحدد المنتج من الصورة، جرب صورة أوضح" };
 }
 
+// ───────── smart search words: "جاكيت" also finds "jacket", "coat", "جاكت"… (AI, cached)
+const expandCache = new Map<string, string[][]>();
+async function expand(b: any) {
+  const q = String(b.q ?? "").trim().toLowerCase().slice(0, 60);
+  if (q.length < 2) return { groups: [] };
+  if (expandCache.has(q)) return { groups: expandCache.get(q) };
+  const g = await gemini("Egyptian shopping search. Split the query into its product concepts (ignore filler words like عايز/ابحث/لو سمحت) " +
+    "and, for each, list the words a product TITLE on Amazon.eg / Noon / Jumia might use: English synonyms and singular/plural, " +
+    "Arabic spellings (Egyptian and standard), common brand-free variants. Reply JSON " +
+    '{"groups": [["jacket","coat","جاكيت","جاكت","جواكت"], ...]} — at most 3 groups, at most 8 lowercase words each.',
+    [{ role: "user", text: q }], { json: true, maxTokens: 220, temperature: 0 });
+  let groups: string[][] = [];
+  try {
+    const o = JSON.parse(g?.text ?? "{}");
+    groups = (Array.isArray(o.groups) ? o.groups : []).slice(0, 3).map((x: unknown) => (Array.isArray(x) ? x : [])
+      .map((w) => String(w).toLowerCase().replace(/[(),*%\\]/g, "").trim()).filter((w) => w.length >= 2 && w.length <= 30).slice(0, 8))
+      .filter((x: string[]) => x.length);
+  } catch { /* no AI right now → the app uses its own word list */ }
+  if (groups.length) { if (expandCache.size > 500) expandCache.clear(); expandCache.set(q, groups); }
+  return { groups };
+}
+
 async function verify(dealId: string) {
   const d = (await rest("GET", `deals?select=${COLS}&id=eq.${enc(dealId)}`))[0];
   if (!d) return { error: "العرض ده مبقاش موجود" };
@@ -382,6 +404,7 @@ Deno.serve(async (req) => {
     else if (b.action === "chat") out = await chat(b, uid);
     else if (b.action === "status") out = { ai: geminiConfigured() };
     else if (b.action === "image_query") out = await imageQuery(b);
+    else if (b.action === "expand") out = await expand(b);
     else if (b.action === "order_deposit") out = await orderDeposit(b, uid);
     else if (b.action === "client_log") {   // in-app browser diagnostics (max 20 short lines per call)
       const rows = (Array.isArray(b.logs) ? b.logs : []).slice(0, 20).map((l: any) => ({ user_id: uid,

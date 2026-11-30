@@ -1,5 +1,9 @@
 package com.dealsmasr.app.ui.browse
 
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -195,20 +199,170 @@ fun AppDrawerContent(onCategory: (String) -> Unit, onFavorites: () -> Unit, onSe
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Emoji for each sub-section in the side rail. */
+internal val SUB_EMOJI: Map<String, String> = mapOf(
+    "رجالي" to "👔", "حريمي" to "👗", "أطفال" to "🧒", "أحذية" to "👟", "شنط واكسسوارات" to "👜",
+    "موبايلات وتابلت" to "📱", "لابتوب وكمبيوتر" to "💻", "سماعات وصوتيات" to "🎧", "تلفزيونات وشاشات" to "📺", "ألعاب فيديو" to "🎮",
+    "كاميرات" to "📷", "اكسسوارات وشواحن" to "🔌", "ساعات ذكية" to "⌚", "كبيرة" to "🧊", "صغيرة" to "☕", "مطبخ" to "🍳",
+    "ديكور ومفروشات" to "🛋️", "أدوات وعدد" to "🧰", "مكياج" to "💄", "عطور" to "🌸", "عناية شخصية" to "🧴", "رياضة" to "🏋️",
+    "صحة ومكملات" to "💊", "لعب" to "🧸", "مستلزمات أطفال" to "🍼", "أكل ومشروبات" to "🛒", "منظفات" to "🧽",
+    "اكسسوارات عربيات" to "🚗", "كتب" to "📚", "أدوات مكتبية" to "✏️", "مستلزمات" to "🐾",
+)
+
+/** Product types inside each sub-section (matched on the product title, Arabic and English). */
+val TYPE_FILTERS: Map<String, List<Pair<String, List<String>>>> = mapOf(
+    "ملابس/رجالي" to listOf(
+        "👕 تيشيرتات" to listOf("t-shirt", "tshirt", "tee", "polo", "تيشيرت", "تي شيرت", "بولو"),
+        "👔 قمصان" to listOf("shirt", "قميص", "قمصان"),
+        "👖 بناطيل وجينز" to listOf("pants", "trousers", "jeans", "chino", "jogger", "بنطلون", "بنطال", "جينز"),
+        "🧥 جواكت وبلوفرات" to listOf("jacket", "coat", "sweater", "pullover", "hoodie", "sweatshirt", "cardigan", "جاكيت", "جاكت", "بلوفر", "هودي", "سويت"),
+        "🤵 بدل وبليزر" to listOf("suit", "blazer", "بدلة", "بليزر"),
+        "🩳 شورتات" to listOf("short", "شورت"),
+        "🏃 رياضي" to listOf("sport", "track", "training", "gym", "رياضي", "ترينج"),
+        "🛌 بيجامات وداخلي" to listOf("pajama", "pyjama", "underwear", "boxer", "brief", "بيجامة", "بوكسر", "داخلي"),
+    ),
+    "ملابس/حريمي" to listOf(
+        "👗 فساتين" to listOf("dress", "فستان"),
+        "👚 بلوزات وتوبات" to listOf("blouse", "top", "tunic", "بلوزة", "توب", "تونيك"),
+        "👖 بناطيل وجيبات" to listOf("pants", "trousers", "jeans", "skirt", "legging", "بنطلون", "جينز", "جيبة", "ليجن"),
+        "🧥 جواكت وكارديجان" to listOf("jacket", "coat", "cardigan", "sweater", "hoodie", "pullover", "جاكيت", "كارديجان", "بلوفر", "هودي"),
+        "🧕 عبايات وإسدال" to listOf("abaya", "عباية", "اسدال", "إسدال", "كاب"),
+        "🧣 طرح وإيشاربات" to listOf("hijab", "scarf", "حجاب", "طرحة", "ايشارب", "إيشارب"),
+        "🌙 بيجامات ولانجري" to listOf("pajama", "pyjama", "lingerie", "nightgown", "بيجامة", "لانجري", "قميص نوم"),
+        "🏃‍♀️ رياضي" to listOf("sport", "gym", "legging", "yoga", "رياضي"),
+    ),
+    "ملابس/أطفال" to listOf(
+        "👦 ولادي" to listOf("boy", "boys", "ولادي"),
+        "👧 بناتي" to listOf("girl", "girls", "بناتي"),
+        "👶 بيبي" to listOf("baby", "infant", "newborn", "toddler", "بيبي", "رضيع", "مولود"),
+        "🎒 مدرسي" to listOf("school", "uniform", "مدرسة", "مدرسي"),
+        "🧥 شتوي" to listOf("jacket", "coat", "hoodie", "sweater", "جاكيت", "هودي", "بلوفر"),
+    ),
+    "ملابس/أحذية" to listOf(
+        "👟 كوتشي ورياضي" to listOf("sneaker", "running", "trainer", "sport", "كوتشي", "سنيكر"),
+        "👞 كلاسيك" to listOf("oxford", "loafer", "derby", "classic", "leather shoe", "كلاسيك", "جزمة"),
+        "🩴 صنادل وشباشب" to listOf("sandal", "slipper", "slide", "flip", "صندل", "شبشب"),
+        "🥾 بوت" to listOf("boot", "بوت", "بوط"),
+        "👠 كعب" to listOf("heel", "pump", "كعب"),
+    ),
+    "ملابس/شنط واكسسوارات" to listOf(
+        "👜 شنط يد" to listOf("handbag", "tote", "shoulder bag", "crossbody", "شنطة يد", "شنطة كتف"),
+        "🎒 شنط ضهر وسفر" to listOf("backpack", "luggage", "trolley", "travel", "ضهر", "ظهر", "سفر"),
+        "👛 محافظ" to listOf("wallet", "محفظة"),
+        "⌚ ساعات" to listOf("watch", "ساعة"),
+        "🕶️ نظارات" to listOf("sunglasses", "glasses", "نظارة"),
+        "💍 مجوهرات" to listOf("necklace", "bracelet", "ring", "earring", "سلسلة", "انسيال", "خاتم", "حلق"),
+        "🪢 أحزمة" to listOf("belt", "حزام"),
+    ),
+    "إلكترونيات/موبايلات وتابلت" to listOf(
+        " آيفون" to listOf("iphone", "ايفون", "آيفون"),
+        "📱 سامسونج" to listOf("samsung", "galaxy", "سامسونج"),
+        "📱 شاومي" to listOf("xiaomi", "redmi", "poco", "شاومي"),
+        "📱 أوبو وريلمي وفيفو" to listOf("oppo", "realme", "vivo", "honor", "infinix", "tecno"),
+        "📲 تابلت" to listOf("tablet", "ipad", "tab ", "تابلت", "ايباد"),
+    ),
+    "إلكترونيات/لابتوب وكمبيوتر" to listOf(
+        "💻 لابتوب" to listOf("laptop", "notebook", "macbook", "لابتوب"),
+        "🎮 جيمنج" to listOf("gaming", "rtx", "gamer", "جيمنج"),
+        "🖥️ شاشات" to listOf("monitor", "شاشة كمبيوتر"),
+        "⌨️ ماوس وكيبورد" to listOf("mouse", "keyboard", "ماوس", "كيبورد"),
+        "💾 تخزين" to listOf("ssd", "hdd", "flash", "hard drive", "memory card", "هارد", "فلاشة", "كارت ميموري"),
+        "🖨️ طابعات" to listOf("printer", "ink", "طابعة", "حبر"),
+        "📶 راوتر وشبكات" to listOf("router", "wifi", "mesh", "راوتر"),
+    ),
+    "إلكترونيات/سماعات وصوتيات" to listOf(
+        "🎧 إيربودز" to listOf("earbuds", "airpods", "tws", "buds", "ايربودز"),
+        "🎧 هيدفون" to listOf("headphone", "headset", "over-ear", "هيدفون"),
+        "🔊 سبيكر" to listOf("speaker", "soundbar", "سبيكر", "ساوند بار"),
+    ),
+    "إلكترونيات/تلفزيونات وشاشات" to listOf(
+        "📺 لحد 43 بوصة" to listOf("32 inch", "32\"", "40 inch", "43 inch", "43\"", "32 بوصة", "43 بوصة"),
+        "📺 50–58 بوصة" to listOf("50 inch", "50\"", "55 inch", "55\"", "58 inch", "50 بوصة", "55 بوصة"),
+        "📺 65 بوصة وأكبر" to listOf("65 inch", "65\"", "75 inch", "85 inch", "65 بوصة", "75 بوصة"),
+        "✨ 4K و QLED/OLED" to listOf("4k", "uhd", "qled", "oled", "neo"),
+    ),
+    "إلكترونيات/اكسسوارات وشواحن" to listOf(
+        "🔌 شواحن" to listOf("charger", "adapter", "شاحن"),
+        "🔋 باور بانك" to listOf("power bank", "powerbank", "باور بانك"),
+        "🧵 كابلات" to listOf("cable", "كابل"),
+        "📱 جرابات واسكرينات" to listOf("case", "cover", "screen protector", "جراب", "اسكرينة"),
+    ),
+    "أجهزة منزلية/كبيرة" to listOf(
+        "🧊 ثلاجات وديب فريزر" to listOf("refrigerator", "fridge", "freezer", "ثلاجة", "ديب فريزر"),
+        "🫧 غسالات" to listOf("washing", "washer", "dryer", "غسالة", "مجفف"),
+        "❄️ تكييفات" to listOf("air conditioner", "split", "تكييف"),
+        "🔥 بوتاجازات وأفران" to listOf("cooker", "oven", "stove", "hob", "بوتاجاز", "فرن"),
+        "🚿 سخانات" to listOf("water heater", "سخان"),
+        "🍽️ غسالات أطباق" to listOf("dishwasher", "غسالة اطباق", "غسالة أطباق"),
+    ),
+    "أجهزة منزلية/صغيرة" to listOf(
+        "🍟 إير فراير" to listOf("air fryer", "airfryer", "فراير", "قلاية"),
+        "☕ قهوة وكاتل" to listOf("coffee", "espresso", "kettle", "قهوة", "كاتل"),
+        "🥤 خلاطات ومحضرات" to listOf("blender", "mixer", "food processor", "chopper", "خلاط", "كبة", "محضر"),
+        "🧹 مكانس" to listOf("vacuum", "مكنسة"),
+        "👕 مكاوي" to listOf("iron", "steamer", "مكواة"),
+        "♨️ ميكروويف" to listOf("microwave", "ميكروويف"),
+        "🌀 مراوح ودفايات" to listOf("fan", "heater", "مروحة", "دفاية"),
+    ),
+    "البيت والمطبخ/مطبخ" to listOf(
+        "🍳 حلل وطاسات" to listOf("pan", "pot", "cookware", "حلة", "طاسة"),
+        "🍽️ أطباق وأكواب" to listOf("plate", "dish", "mug", "cup", "glass", "طبق", "كوب", "مج"),
+        "🔪 سكاكين وأدوات" to listOf("knife", "utensil", "spatula", "سكينة", "سكاكين"),
+        "🥡 تخزين" to listOf("container", "storage", "jar", "علبة", "برطمان", "تخزين"),
+    ),
+    "البيت والمطبخ/ديكور ومفروشات" to listOf(
+        "🛏️ مفارش وملايات" to listOf("sheet", "bedding", "ملاية", "مفرش"),
+        "🛌 مخدات وبطاطين" to listOf("pillow", "blanket", "duvet", "comforter", "مخدة", "بطانية", "لحاف"),
+        "🛁 فوط" to listOf("towel", "فوطة", "بشكير"),
+        "🖼️ ديكور وإضاءة" to listOf("decor", "lamp", "light", "frame", "vase", "ديكور", "اباجورة", "نجفة"),
+        "🪟 ستائر وسجاد" to listOf("curtain", "rug", "carpet", "ستارة", "سجادة"),
+    ),
+    "جمال وعناية/مكياج" to listOf(
+        "✨ وش" to listOf("foundation", "concealer", "powder", "blush", "primer", "فاونديشن", "كونسيلر", "بودرة"),
+        "👁️ عيون" to listOf("mascara", "eyeliner", "eyeshadow", "brow", "ماسكرا", "ايلاينر", "ظلال"),
+        "💋 شفايف" to listOf("lipstick", "lip", "gloss", "روج", "شفايف"),
+        "💅 أظافر" to listOf("nail", "مانيكير", "طلاء"),
+    ),
+    "جمال وعناية/عطور" to listOf(
+        "🧔 رجالي" to listOf("for men", "homme", "رجالي"),
+        "👩 حريمي" to listOf("for women", "femme", "حريمي", "نسائي"),
+        "🌿 بادي سبلاش ومزيل عرق" to listOf("body mist", "splash", "deodorant", "سبلاش", "مزيل عرق"),
+    ),
+    "جمال وعناية/عناية شخصية" to listOf(
+        "💇 شعر" to listOf("shampoo", "conditioner", "hair", "شامبو", "بلسم", "شعر"),
+        "🧴 بشرة" to listOf("cream", "serum", "cleanser", "sunscreen", "moistur", "كريم", "سيروم", "غسول", "واقي"),
+        "🪒 حلاقة" to listOf("shaver", "trimmer", "razor", "شيفر", "ماكينة حلاقة"),
+        "🦷 أسنان" to listOf("tooth", "oral", "معجون", "فرشاة"),
+        "💨 سشوار ومكواة شعر" to listOf("hair dryer", "straightener", "curler", "سشوار", "مكواة شعر"),
+    ),
+)
+
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> Unit, onOpenCategory: (String) -> Unit = {}) {
     val c = appContainer()
     val scope = rememberCoroutineScope()
     val favs by c.deals.favoriteIds.collectAsState(initial = emptyList())
+    val main = category.substringBefore('/')
+    val subs = CATEGORY_MENU.firstOrNull { it.first == main }?.second.orEmpty()
+    val accent = CATEGORY_COLORS[main] ?: MaterialTheme.colorScheme.primary
+    var sub by rememberSaveable(category) { mutableStateOf(category.substringAfter('/', "").ifBlank { null }) }
+    val cat = if (sub == null) main else "$main/$sub"
     var query by rememberSaveable(category) { mutableStateOf("") }
     var applied by rememberSaveable(category) { mutableStateOf("") }
+    var groups by remember(category) { mutableStateOf<List<List<String>>?>(null) }
     var stores by remember(category) { mutableStateOf(setOf<String>()) }
     var minPct by rememberSaveable(category) { mutableStateOf(0) }
     var sort by rememberSaveable(category) { mutableStateOf("discount") }
     var style by rememberSaveable(category) { mutableStateOf<String?>(null) }
-    val styles = STYLE_FILTERS[category.substringBefore('/')].orEmpty()
-    val key = listOf(category, applied, stores.sorted().joinToString(), minPct, sort, style).joinToString("|")
+    var type by rememberSaveable(cat) { mutableStateOf<String?>(null) }
+    var filters by remember { mutableStateOf(false) }
+    val styles = STYLE_FILTERS[main].orEmpty()
+    val types = TYPE_FILTERS[cat].orEmpty()
+    // a chosen type and style both narrow the list: one keyword group each
+    val anyOf = (types.firstOrNull { it.first == type }?.second.orEmpty())
+    val styleGroup = styles.firstOrNull { it.first == style }?.second
+    val key = listOf(cat, applied, groups, stores.sorted().joinToString(), minPct, sort, style, type).joinToString("|")
     val items = remember(key) { mutableStateListOf<DealDto>() }
     var page by remember(key) { mutableStateOf(0) }
     var loading by remember(key) { mutableStateOf(true) }
@@ -216,60 +370,153 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
     var error by remember(key) { mutableStateOf<String?>(null) }
     suspend fun load() {
         loading = true; error = null
-        runCatching { c.deals.categoryDeals(category, page, applied, stores, minPct, sort, styles.firstOrNull { it.first == style }?.second.orEmpty()) }
+        val gs = (groups ?: emptyList()) + listOfNotNull(styleGroup)
+        runCatching { c.deals.categoryDeals(cat, page, "", stores, minPct, sort, anyOf, gs) }
             .onSuccess { items.addAll(it.filter { d -> items.none { x -> x.id == d.id } }); end = it.size < 60; page++ }
             .onFailure { error = "مقدرناش نجيب العروض، اتأكد من النت" }
         loading = false
     }
+    fun search() {
+        applied = query.trim()
+        if (applied.isEmpty()) { groups = null; return }
+        groups = com.dealsmasr.app.core.SmartQuery.groups(applied)   // instant
+        scope.launch { val g = c.deals.expandQuery(applied); if (applied == query.trim() && g.isNotEmpty()) groups = g }   // + AI words
+    }
     LaunchedEffect(key) { load() }
+    val activeFilters = stores.size + (if (style != null) 1 else 0)
+
     Scaffold(topBar = {
-        TopAppBar(title = { Text(category.replace("/", " · ")) },
-            navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
+        TopAppBar(title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.foundation.layout.Box(Modifier.size(32.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(CATEGORY_ICONS[main] ?: Icons.Outlined.LocalOffer, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                }
+                Spacer(Modifier.size(10.dp))
+                Text(main, fontWeight = FontWeight.Black)
+            }
+        }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
     }) { pad ->
         Column(Modifier.padding(pad)) {
-            CATEGORY_MENU.firstOrNull { it.first == category.substringBefore('/') }?.let { (main, subs) ->
-                CategoryChips(subs, category.substringAfter('/', "").ifBlank { null }, { sub -> onOpenCategory(if (sub == null) main else "$main/$sub") }, "كل $main")
-            }
-            if (styles.isNotEmpty()) CategoryChips(styles.map { it.first }, style, { style = it }, "كل الستايلات")
-            androidx.compose.material3.OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                placeholder = { Text("دوّر في ${category.substringAfter('/')}…") }, singleLine = true, shape = RoundedCornerShape(24.dp),
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { applied = query }))
-            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item {
-                    androidx.compose.material3.FilterChip(selected = sort != "discount", onClick = {
-                        sort = when (sort) { "discount" -> "price_asc"; "price_asc" -> "price_desc"; "price_desc" -> "newest"; else -> "discount" }
-                    }, label = { Text(when (sort) { "price_asc" -> "الأرخص"; "price_desc" -> "الأغلى"; "newest" -> "الأحدث"; else -> "أعلى خصم" }) })
-                }
-                items(listOf(30, 50, 70).size) { i ->
-                    val p = listOf(30, 50, 70)[i]
-                    androidx.compose.material3.FilterChip(selected = minPct == p, onClick = { minPct = if (minPct == p) 0 else p }, label = { Text("+$p%") })
-                }
-                items(com.dealsmasr.app.ui.deals.STORES.size) { i ->
-                    val (id, name) = com.dealsmasr.app.ui.deals.STORES[i]
-                    androidx.compose.material3.FilterChip(selected = id in stores, onClick = { stores = if (id in stores) stores - id else stores + id },
-                        label = { Text(name) })
-                }
-            }
-            when {
-                items.isEmpty() && loading -> SkeletonGrid()
-                items.isEmpty() && error != null -> ErrorState(error!!, { scope.launch { load() } })
-                items.isEmpty() -> MessageState(Icons.Outlined.LocalOffer, "مفيش عروض في القسم ده دلوقتي",
-                    "أول ما ينزل عرض جديد هيظهر هنا")
-                else -> LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(items, key = { it.id }) { d ->
-                        ProductCard(d, d.id in favs, { scope.launch { c.deals.toggleFavorite(d, d.id in favs) } }, { onProduct(d.id) })
+            // other departments, one tap away
+            androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(CATEGORY_MENU.size) { i ->
+                    val m = CATEGORY_MENU[i].first
+                    val sel = m == main
+                    androidx.compose.material3.Surface(onClick = { if (!sel) onOpenCategory(m) }, shape = RoundedCornerShape(50),
+                        color = if (sel) (CATEGORY_COLORS[m] ?: accent) else MaterialTheme.colorScheme.surfaceVariant) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(CATEGORY_ICONS[m] ?: Icons.Outlined.LocalOffer, null, Modifier.size(16.dp),
+                                tint = if (sel) Color.White else (CATEGORY_COLORS[m] ?: accent))
+                            Spacer(Modifier.size(5.dp))
+                            Text(m, style = MaterialTheme.typography.labelLarge, color = if (sel) Color.White else MaterialTheme.colorScheme.onSurface)
+                        }
                     }
-                    if (!end) item(span = { GridItemSpan(maxLineSpan) }) {
-                        LaunchedEffect(items.size) { if (!loading) load() }
-                        Text("بنحمّل كمان…", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            // smart search: any word, Arabic or English ("جاكيت" finds "jacket" too)
+            androidx.compose.material3.OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                placeholder = { Text("دوّر في ${sub ?: main}… (عربي أو English)") }, singleLine = true, shape = RoundedCornerShape(24.dp),
+                leadingIcon = { Icon(Icons.Outlined.Search, null) },
+                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; search() }) { Icon(Icons.Outlined.Close, "مسح") } },
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() }))
+            if (applied.isNotEmpty() && (groups?.flatten()?.size ?: 0) > 1) Text(
+                "🔎 بندوّر كمان على: " + groups!!.flatten().filter { !it.equals(applied, true) }.take(6).joinToString("، "),
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp), maxLines = 1)
+            Row(Modifier.fillMaxSize()) {
+                // side rail: the sub-sections
+                LazyColumn(Modifier.width(92.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
+                    contentPadding = PaddingValues(vertical = 6.dp)) {
+                    item { RailItem("🏷️", "الكل", sub == null, accent) { sub = null } }
+                    items(subs) { s -> RailItem(SUB_EMOJI[s] ?: "•", s, sub == s, accent) { sub = s } }
+                }
+                Column(Modifier.weight(1f)) {
+                    if (types.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(types.size) { i ->
+                            val t = types[i].first
+                            androidx.compose.material3.FilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(t.trim()) })
+                        }
+                    }
+                    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            androidx.compose.material3.FilterChip(selected = activeFilters > 0, onClick = { filters = true },
+                                leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) },
+                                label = { Text(if (activeFilters > 0) "فلاتر ($activeFilters)" else "فلاتر") })
+                        }
+                        item {
+                            androidx.compose.material3.FilterChip(selected = sort != "discount", onClick = {
+                                sort = when (sort) { "discount" -> "price_asc"; "price_asc" -> "price_desc"; "price_desc" -> "newest"; else -> "discount" }
+                            }, label = { Text(when (sort) { "price_asc" -> "↑ الأرخص"; "price_desc" -> "↓ الأغلى"; "newest" -> "🆕 الأحدث"; else -> "🔥 أعلى خصم" }) })
+                        }
+                        items(listOf(30, 50, 70).size) { i ->
+                            val p = listOf(30, 50, 70)[i]
+                            androidx.compose.material3.FilterChip(selected = minPct == p, onClick = { minPct = if (minPct == p) 0 else p }, label = { Text("+$p%") })
+                        }
+                    }
+                    when {
+                        items.isEmpty() && loading -> SkeletonGrid()
+                        items.isEmpty() && error != null -> ErrorState(error!!, { scope.launch { load() } })
+                        items.isEmpty() -> MessageState(Icons.Outlined.LocalOffer,
+                            if (applied.isNotEmpty() || type != null) "ملقيناش عروض بالمواصفات دي" else "مفيش عروض في القسم ده دلوقتي",
+                            if (applied.isNotEmpty() || type != null) "جرّب كلمة تانية أو شيل فلتر" else "أول ما ينزل عرض جديد هيظهر هنا")
+                        else -> LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(items, key = { it.id }) { d ->
+                                ProductCard(d, d.id in favs, { scope.launch { c.deals.toggleFavorite(d, d.id in favs) } }, { onProduct(d.id) })
+                            }
+                            if (!end) item(span = { GridItemSpan(maxLineSpan) }) {
+                                LaunchedEffect(items.size) { if (!loading) load() }
+                                Text("بنحمّل كمان…", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (filters) {
+        androidx.compose.material3.ModalBottomSheet(onDismissRequest = { filters = false }) {
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("فلاتر", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                if (styles.isNotEmpty()) {
+                    Text("الستايل والسن والموسم", fontWeight = FontWeight.Bold)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        styles.forEach { (s, _) ->
+                            androidx.compose.material3.FilterChip(selected = style == s, onClick = { style = if (style == s) null else s }, label = { Text(s) })
+                        }
+                    }
+                }
+                Text("المتجر", fontWeight = FontWeight.Bold)
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.dealsmasr.app.ui.deals.STORES.forEach { (id, name) ->
+                        androidx.compose.material3.FilterChip(selected = id in stores, onClick = { stores = if (id in stores) stores - id else stores + id },
+                            label = { Text(name) })
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    androidx.compose.material3.OutlinedButton(onClick = { style = null; stores = emptySet() }) { Text("مسح الفلاتر") }
+                    androidx.compose.material3.Button(onClick = { filters = false }) { Text("عرض النتايج") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RailItem(emoji: String, label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clickable(onClick = onClick)
+        .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
+        .padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.layout.Box(Modifier.size(42.dp).background(if (selected) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surface, CircleShape),
+            contentAlignment = Alignment.Center) { Text(emoji, style = MaterialTheme.typography.titleMedium) }
+        Spacer(Modifier.size(4.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = if (selected) FontWeight.Black else FontWeight.Normal,
+            color = if (selected) accent else MaterialTheme.colorScheme.onSurface, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
     }
 }
 

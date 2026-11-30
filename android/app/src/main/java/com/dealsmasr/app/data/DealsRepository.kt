@@ -264,12 +264,32 @@ class DealsRepository(
     }
 
     /** Deals of one side-menu category ("main" or "main/sub"), straight from the server (always current). */
+    private val expandCache = HashMap<String, List<List<String>>>()
+    /** Smart search words (our list + the server's AI): "جاكيت" → jacket, coat, جاكت… One group per concept. */
+    suspend fun expandQuery(q: String): List<List<String>> {
+        val key = q.trim().lowercase()
+        if (key.length < 2) return emptyList()
+        expandCache[key]?.let { return it }
+        val local = com.dealsmasr.app.core.SmartQuery.groups(key)
+        val ai = runCatching {
+            kotlinx.coroutines.withTimeout(4500) {
+                val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "expand"); put("q", key) })).jsonObject
+                (o["groups"] as? kotlinx.serialization.json.JsonArray).orEmpty().map { g ->
+                    (g as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                }.filter { it.isNotEmpty() }
+            }
+        }.getOrDefault(emptyList())
+        return com.dealsmasr.app.core.SmartQuery.merge(local, ai).also { if (ai.isNotEmpty()) expandCache[key] = it }
+    }
+
     suspend fun categoryDeals(category: String, page: Int = 0, query: String = "", stores: Set<String> = emptySet(),
-                              minPct: Int = 0, sort: String = "discount", anyOf: List<String> = emptyList()): List<DealDto> {
+                              minPct: Int = 0, sort: String = "discount", anyOf: List<String> = emptyList(),
+                              groups: List<List<String>>? = null): List<DealDto> {
         val f = mutableListOf(if ('/' in category) "category=eq.${enc(category)}" else "category=like.${enc("$category/*")}")
-        query.trim().split(Regex("\\s+")).filter { it.length >= 2 }.take(3).forEach { w ->
-            f += "title=ilike.${enc("*" + w.replace(Regex("[(),*]"), "") + "*")}"
-        }
+        fun clean(w: String) = w.replace(Regex("[(),*]"), "").trim()
+        val gs = (groups ?: query.trim().split(Regex("\\s+")).filter { it.length >= 2 }.take(3).map { listOf(it) })
+            .map { g -> g.map(::clean).filter { it.length >= 2 } }.filter { it.isNotEmpty() }
+        if (gs.isNotEmpty()) f += "and=(" + gs.joinToString(",") { g -> "or(" + g.joinToString(",") { "title.ilike.${enc("\"*$it*\"")}" } + ")" } + ")"
         if (stores.isNotEmpty()) f += "store_id=in.(${stores.joinToString(",")})"
         if (anyOf.isNotEmpty()) f += "or=(" + anyOf.joinToString(",") { "title.ilike.${enc("*" + it.replace(Regex("[(),*]"), "") + "*")}" } + ")"
         if (minPct > 0) f += "deal_pct=gte.$minPct"

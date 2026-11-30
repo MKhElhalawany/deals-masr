@@ -120,6 +120,8 @@ private val AR_HEADERS = mapOf("Accept-Language" to "ar-SA,ar;q=0.9")   // SHEIN
 private const val SHEIN_SA = "https://ar.shein.com/"   // SHEIN GCC storefront; the country is set to Saudi Arabia on the site
 /** SHEIN's own mobile search results page (the address SHEIN itself uses on phones) */
 private fun searchUrl(q: String) = "https://m.shein.com/ar/pdsearch/${URLEncoder.encode(q.trim(), "UTF-8").replace("+", "%20")}/"
+/** SHEIN's own "search by photo" page (finds the exact item) */
+private const val IMGSEARCH = "https://m.shein.com/ar/imgsearch"
 private const val GROUP_LINK = "https://chat.whatsapp.com/BgvVPa3GyLbI8yuVyonmlM"
 private val INDIGO = Color(0xFF1E1B4B)
 
@@ -143,7 +145,6 @@ private val READ_JS = """
   var D=document;
   if(!window.__dmL&&window.DMCAM){window.__dmL=1;D.addEventListener('click',function(e){var t=e.target;
     for(var i=0;i<6&&t&&t.getAttribute;i++,t=t.parentElement){var c=String((t.className&&t.className.baseVal!==undefined)?t.className.baseVal:(t.className||''));
-      if(/camera|imgsearch|image-?search|pic-?search|search-?img|photo-?search/i.test(c)){e.preventDefault();e.stopPropagation();DMCAM.tapped();return;}
       var tx=(t.textContent||'').trim();
       if(tx.length<40&&/(أضف إلى|أضف الى|اضف الى|اضف إلى|Add to (Bag|Cart))/i.test(tx)&&window.__dmReady){e.preventDefault();e.stopPropagation();DMCAM.add();return;}}},true);}
   function n(s){return String(s).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/٫/g,'.').replace(/,/g,'');}
@@ -160,7 +161,10 @@ private val READ_JS = """
     if(!/pdsearch|-c-\d|-sc-\d|imgsearch|daily-new|\/(ar\/?)?$/.test(u.split('?')[0])){var bt=(D.body&&D.body.textContent)||'';
       var bm=bt.match(/(سعر التجزئة|Retail Price)[^\d٠-٩]{0,20}([\d٠-٩][\d٠-٩.,٫]*)/);
       if(bm)return JSON.stringify({page:'product',bag:true,gid:'bag',url:u.split('#')[0],title:'باج شي إن',image:'',retail:parseFloat(n(bm[2])),egp:/(EGP|ج\.?\s?م)/.test(bt.slice(0,3000)),cur:bm[0],qty:1});}
-    var p0=D.querySelector(PR);return JSON.stringify({page:'list',cur:p0?p0.textContent.slice(0,30):'',items:D.querySelectorAll('a[href*="-p-"]').length,url:u,len:((D.body&&D.body.textContent)||'').length});
+    var p0=D.querySelector(PR), its=D.querySelectorAll('a[href*="-p-"],[data-goods-id],[class*="product-card"],[class*="goods-item"]').length, api='';
+    if(!its&&window.performance){api=performance.getEntriesByType('resource').filter(function(e){return /fetch|xmlhttp/.test(e.initiatorType)}).slice(-10)
+      .map(function(e){return e.name.split('?')[0].replace(/^https:\/\//,'').slice(-55)+':'+(e.responseStatus||0)}).join(' | ');}
+    return JSON.stringify({page:'list',cur:p0?p0.textContent.slice(0,30):'',items:its,url:u,len:((D.body&&D.body.textContent)||'').length,api:api});
   }
   var R=root||D, gid=m[1], retail=null, cur='';
   // the product's price block = the first price there; its HIGHEST amount is the regular price (not sale / coupon)
@@ -188,6 +192,8 @@ private val READ_JS = """
   var size=picked(/size/i), color=picked(/colou?r/i);
   var q=1, qi=R.querySelector('[class*="quantity"] input,[class*="Quantity"] input,[class*="qty"] input,input[type="number"]');
   if(qi){var qv=parseInt(n(qi.value),10);if(qv>0&&qv<100)q=qv;}
+  else{var qe=Array.prototype.find.call(R.querySelectorAll('[class*="quantity"],[class*="Quantity"],[class*="qty"],[class*="stepper"],[class*="count-num"]'),function(e){return /^\s*[\d٠-٩]{1,2}\s*$/.test(e.textContent)});
+    if(qe){var qv2=parseInt(n(qe.textContent),10);if(qv2>0&&qv2<100)q=qv2;}}
   var need=mustPick||(!!sizeBox&&!size)||startsFrom;
   window.__dmReady=!need&&!!retail;
   var t=(root&&((root.querySelector('[class*="name"],[class*="title"]')||{}).textContent))||(D.querySelector('h1')||{}).textContent||(D.querySelector('meta[property="og:title"]')||{}).content||'';
@@ -219,11 +225,8 @@ private fun parse(o: JsonObject): PageProduct? {
 }
 
 /** ad / analytics hosts that only slow SHEIN down on a phone (blocked inside our browser) */
-private val TRACKERS = listOf("google-analytics.com", "googletagmanager.com", "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-    "facebook.net", "connect.facebook.net", "facebook.com", "analytics.tiktok.com", "criteo.com", "criteo.net", "bat.bing.com", "clarity.ms",
-    "hotjar.com", "sc-static.net", "tr.snapchat.com", "ct.pinimg.com", "adjust.com", "appsflyer.com", "branch.io", "taboola.com",
-    "outbrain.com", "pinterest.com", "twitter.com", "ads-twitter.com", "linkedin.com", "yandex.ru", "mc.yandex.ru", "onesignal.com",
-    "sentry.io", "newrelic.com", "nr-data.net", "segment.io", "mixpanel.com", "amplitude.com")
+private val TRACKERS = listOf("google-analytics.com", "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+    "criteo.com", "criteo.net", "taboola.com", "outbrain.com", "adjust.com", "appsflyer.com", "yandex.ru", "mc.yandex.ru")
 
 /** Taps coming from SHEIN's page: its camera icon, and its "add to bag" once our price is ready. */
 internal class PageBridge {
@@ -308,7 +311,7 @@ internal object SheinWeb {
         if (!request.method.equals("GET", true)) return null
         return runCatching {
             val b = okhttp3.Request.Builder().url(request.url.toString())
-            request.requestHeaders.forEach { (k, v) -> if (!k.equals("X-Requested-With", true)) b.header(k, v) }
+            request.requestHeaders.forEach { (k, v) -> if (!k.equals("X-Requested-With", true) && !k.equals("Accept-Encoding", true)) b.header(k, v) }
             CookieManager.getInstance().getCookie(request.url.toString())?.let { b.header("Cookie", it) }
             http.newCall(b.build()).execute().use { r ->
                 val bytes = r.body?.bytes() ?: ByteArray(0)
@@ -402,6 +405,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     var photoBusy by remember { mutableStateOf(false) }
     var pickPopup by remember { mutableStateOf<PageProduct?>(null) }
     var showPrice by remember { mutableStateOf(false) }
+    var qtyFor by remember { mutableStateOf("" to 1) }   // quantity the customer set in our panel (per product)
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     val bump = remember { androidx.compose.animation.core.Animatable(1f) }
     val snack = remember { SnackbarHostState() }
@@ -432,10 +436,24 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             android.content.pm.PackageManager.PERMISSION_GRANTED) takePhoto.launch(null)
         else cameraPermission.launch(android.Manifest.permission.CAMERA)
     }
-    // SHEIN asking for a file → the phone's photo picker
-    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        fileCallback?.onReceiveValue(uri?.let { arrayOf(it) }); fileCallback = null
+    // SHEIN's own photo search asking for a photo → camera or gallery (our sheet), the photo goes to SHEIN itself
+    var chooseSheet by remember { mutableStateOf(false) }
+    fun answer(uris: Array<Uri>?) { fileCallback?.onReceiveValue(uris); fileCallback = null; chooseSheet = false }
+    val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> answer(uri?.let { arrayOf(it) }) }
+    var shotUri by remember { mutableStateOf<Uri?>(null) }
+    val shot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> answer(if (ok) shotUri?.let { arrayOf(it) } else null) }
+    fun shootForShein() {
+        val dir = java.io.File(ctx.cacheDir, "photos").apply { mkdirs() }
+        val f = java.io.File(dir, "shein_${System.currentTimeMillis()}.jpg")
+        shotUri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+        shot.launch(shotUri!!)
     }
+    var pendingWebCam by remember { mutableStateOf<android.webkit.PermissionRequest?>(null) }
+    val camForShein = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        pendingWebCam?.let { r -> if (ok) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny() }
+        pendingWebCam = null
+    }
+    val camForShot = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) shootForShein() else answer(null) }
 
     val web = remember(generation) {
         SheinWeb.get(ctx).apply {
@@ -443,9 +461,16 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                 override fun onProgressChanged(view: WebView, p: Int) { progress = p }
                 override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                     fileCallback?.onReceiveValue(null); fileCallback = callback
-                    chooser.launch("image/*"); return true
+                    chooseSheet = true; return true
                 }
-                override fun onPermissionRequest(request: android.webkit.PermissionRequest) { request.deny() }   // photo search is ours
+                override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                    SheinWeb.log("permission", request.resources.joinToString() + " " + request.origin)
+                    val cam = request.resources.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    if (!cam || !(request.origin.host ?: "").endsWith("shein.com")) { request.deny(); return }
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED) request.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                    else { pendingWebCam = request; camForShein.launch(android.Manifest.permission.CAMERA) }
+                }
                 override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
                     if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) SheinWeb.log("js_error", "${m.message()} @${m.sourceId().substringAfterLast('/')}:${m.lineNumber()}")
                     return true
@@ -479,12 +504,12 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                 val p = o?.let { parse(it) }
                 // a results page that stays empty (white) → log it and reload it once
                 val lu = o?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
-                if (o?.get("page")?.jsonPrimitive?.contentOrNull == "list" && lu.contains("pdsearch") && !loading) {
+                if (o?.get("page")?.jsonPrimitive?.contentOrNull == "list" && (lu.contains("pdsearch") || lu.contains("imgsearch") || lu.contains("picsearch")) && !loading) {
                     val items = o["items"]?.jsonPrimitive?.intOrNull ?: 0
                     if (lu != listUrl) { listUrl = lu; listSince = System.currentTimeMillis() }
                     else if (items == 0 && System.currentTimeMillis() - listSince > 8000 && retried != lu) {
                         retried = lu
-                        SheinWeb.log("empty_list", "len=${o["len"]?.jsonPrimitive?.contentOrNull} $lu")
+                        SheinWeb.log("empty_list", "len=${o["len"]?.jsonPrimitive?.contentOrNull} $lu api=${o["api"]?.jsonPrimitive?.contentOrNull}")
                         web.reload()
                     }
                 }
@@ -521,6 +546,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     LaunchedEffect(initialUrl) {
         if (initialUrl != null) { product = null; message = null; landing = false; web.loadUrl(toSaudi(initialUrl), AR_HEADERS) }
     }
+    fun openImageSearch() { product = null; message = null; landing = false; SheinWeb.landingSeen = true; web.loadUrl(IMGSEARCH, AR_HEADERS) }
     LaunchedEffect(message) { if (message != null) { delay(6000); message = null } }
     BackHandler(enabled = !landing && canBack) { web.goBack() }
 
@@ -543,7 +569,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                         Text("SHEIN السعودية", color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleSmall)
                         Text("لحد باب بيتك في مصر", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
                     }
-                    IconButton(onClick = { photoSheet = true }) { Icon(Icons.Outlined.CameraAlt, "دوّر بالصورة", tint = Color.White) }
+                    IconButton(onClick = { openImageSearch() }) { Icon(Icons.Outlined.CameraAlt, "دوّر بالصورة", tint = Color.White) }
                     BadgedBox(badge = { if (cart.isNotEmpty()) Badge { Text("${cart.size}") } },
                         modifier = Modifier.graphicsLayer(scaleX = bump.value, scaleY = bump.value)) {
                         IconButton(onClick = onCart) { Icon(Icons.Outlined.ShoppingCart, "السلة", tint = Color.White) }
@@ -557,6 +583,8 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                                 leadingIcon = { Icon(Icons.Outlined.Groups, null, tint = Color(0xFF128C7E)) })
                             DropdownMenuItem({ Text("الصق لينك منتج / باج") }, { menu = false; pasteLink() },
                                 leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) })
+                            DropdownMenuItem({ Text("دوّر بمنتجات شبه الصورة") }, { menu = false; photoSheet = true },
+                                leadingIcon = { Icon(Icons.Outlined.Image, null) })
                             DropdownMenuItem({ Text("إزاي أطلب؟") }, { menu = false; landing = true },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, null) })
                             DropdownMenuItem({ Text("تحديث الصفحة") }, { menu = false; web.reload() },
@@ -600,11 +628,18 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             AnimatedVisibility(product != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
                 val p = product ?: return@AnimatedVisibility
                 val unit = p.retailSar?.takeIf { p.currencyOk && !p.needSize }
-                val qty = if (p.bag) 1 else p.qty
+                val qty = if (p.bag) 1 else if (qtyFor.first == p.url) qtyFor.second else p.qty
                 val total = unit?.let { SheinPricing.line(BigDecimal(it.toString()), qty, cfg).lineTotalEgp }
                 Surface(tonalElevation = 6.dp, shadowElevation = 12.dp, color = MaterialTheme.colorScheme.surface,
                     shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)) {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        if (!p.bag) Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("العدد", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            QtyButton("−", qty > 1) { qtyFor = p.url to (qty - 1) }
+                            Text("$qty", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(horizontal = 16.dp))
+                            QtyButton("+", qty < 20) { qtyFor = p.url to (qty + 1) }
+                        }
                         if (!showPrice || total == null) {
                             Button(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -660,13 +695,13 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                 }
             }
         }
-        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = if (product != null) 96.dp else 16.dp))
+        SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).padding(bottom = if (product != null) 150.dp else 16.dp))
 
         // ── how it works (shown first, as before) — SHEIN loads behind it meanwhile
         AnimatedVisibility(landing, enter = fadeIn(), exit = fadeOut()) {
             SheinLanding(cfg.deliveryFeeEgp,
                 onOpen = { landing = false; SheinWeb.landingSeen = true },
-                onPhoto = { landing = false; SheinWeb.landingSeen = true; photoSheet = true },
+                onPhoto = { openImageSearch() },
                 onWhatsApp = { openUrl(ctx, "https://wa.me/${settings?.whatsappNumber ?: "201050038728"}") },
                 onGroup = { openUrl(ctx, GROUP_LINK) })
         }
@@ -690,12 +725,33 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             dismissButton = { TextButton(onClick = { pickPopup = null }) { Text("تمام") } })
     }
 
-    // photo search: camera or gallery, all inside the app
+    if (chooseSheet) {
+        ModalBottomSheet(onDismissRequest = { answer(null) }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("📷 صورة للبحث في شي إن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                Text("شي إن هتدوّر بالصورة نفسها وتطلعلك نفس القطعة.", style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Button(onClick = {
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED) shootForShein() else camForShot.launch(android.Manifest.permission.CAMERA)
+                }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = INDIGO, contentColor = Color.White)) {
+                    Icon(Icons.Outlined.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text("صوّر المنتج", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(onClick = { chooser.launch("image/*") }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
+                    Icon(Icons.Outlined.Image, null); Spacer(Modifier.width(8.dp)); Text("اختار صورة من المعرض", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+
+    // similar-products search (AI reads the photo) — a second option in the ⋮ menu
     if (photoSheet) {
         ModalBottomSheet(onDismissRequest = { photoSheet = false }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("📷 دوّر في شي إن بالصورة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+                Text("🔎 منتجات شبه الصورة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                 Text("صوّر المنتج أو اختار صورته (حتى سكرين شوت من أي مكان)، وهنطلعلك المنتجات الشبهه من شي إن السعودية.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = { openCamera() }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
@@ -708,6 +764,13 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun QtyButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    Surface(onClick = onClick, enabled = enabled, shape = CircleShape, color = if (enabled) INDIGO else Color(0xFFBDBDBD), modifier = Modifier.size(38.dp)) {
+        Box(contentAlignment = Alignment.Center) { Text(label, color = Color.White, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleLarge) }
     }
 }
 
