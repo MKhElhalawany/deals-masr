@@ -13,3 +13,4 @@ select left(title, 50) as t, current_price as p, original_price as o, typical_hi
 select kind, left(message, 160) as msg, url, count(*), max(at) from public.client_logs where at > now() - interval '2 days' group by 1,2,3 order by 5 desc limit 40;
 select left(message, 600), at from public.client_logs where message like 'Access to fetch%cmc%' order by at desc limit 2;
 select kind, message, at from public.client_logs where kind in ('webview','permission','camera_denied','renderer_gone','load_error') order by at desc limit 10;
+select kind, left(message,300), at from public.client_logs where kind in ('blocked_nav') order by at desc limit 10;

@@ -181,7 +181,7 @@ private val READ_JS = """
     cur=box.textContent;var txt=box.textContent.replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/٫/g,'.').replace(/,/g,'').replace(/\d+(\.\d+)?\s*%/g,' ').replace(/\d+(\.\d+)?\s*[kK+]/g,' ');
     var nums=(txt.match(/\d+(?:\.\d+)?/g)||[]).map(parseFloat).filter(function(v){return v>=1&&v<100000;});
     if(nums.length)retail=Math.max.apply(null,nums);}
-  if(!retail){var html=document.documentElement.innerHTML, i=html.indexOf('"goods_id":"'+gid+'"'); if(i<0)i=html.indexOf('"goods_id":'+gid);
+  if(!retail&&window.__dmGid!==gid){window.__dmGid=gid;var html=document.documentElement.innerHTML, i=html.indexOf('"goods_id":"'+gid+'"'); if(i<0)i=html.indexOf('"goods_id":'+gid);
     if(i>=0){var seg=html.slice(i,i+20000), r=seg.match(/"retailPrice"\s*:\s*\{[^{}]*?"amount"\s*:\s*"?([\d.]+)"?[^{}]*?\}/);
       if(r){retail=parseFloat(r[1]); var sy=r[0].match(/"amountWithSymbol"\s*:\s*"([^"]*)"/); if(sy)cur=sy[1];}}}
   var sizeBox=Array.prototype.find.call(document.querySelectorAll('[class*="size"]'),function(e){return /(^|\s)(XXS|XS|S|M|L|XL|XXL|\d{2})(\s|$)/.test(e.textContent)&&e.children.length>2;});
@@ -245,10 +245,9 @@ internal object SheinWeb {
             // (CORS) and the search / photo-search pages stay white. Real Chrome never sends it — so neither do we.
             if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST))
                 androidx.webkit.WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
-            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.OFF_SCREEN_PRERASTER))
-                androidx.webkit.WebSettingsCompat.setOffscreenPreRaster(settings, true)   // smoother scrolling
             settings.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-            setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
+            // the system was killing SHEIN's page renderer for memory (seen in diagnostics) → keep it important
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
             setBackgroundColor(android.graphics.Color.WHITE)
             log("webview", "pkg=" + (androidx.webkit.WebViewCompat.getCurrentWebViewPackage(activity)?.versionName ?: "?") +
                 " xrw_allowlist=" + androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST) +
@@ -305,7 +304,9 @@ fun SheinStoreScreen(onCart: () -> Unit, onCheckout: () -> Unit) {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val u = request.url
                     val host = u.host ?: ""
-                    if (u.scheme != "https" || !(host.endsWith("shein.com") || host.endsWith("shein.top"))) return true   // no app-store / deep links
+                    if (u.scheme != "https" || !(host.endsWith("shein.com") || host.endsWith("shein.top"))) {   // no app-store / deep links
+                        SheinWeb.log("blocked_nav", u.toString().take(300)); return true
+                    }
                     val sa = toSaudi(u.toString())
                     if (request.isForMainFrame && sa != u.toString()) { view.loadUrl(sa, AR_HEADERS); return true }
                     return false
