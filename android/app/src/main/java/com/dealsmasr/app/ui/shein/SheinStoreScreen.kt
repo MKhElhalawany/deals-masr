@@ -118,7 +118,8 @@ import java.net.URLEncoder
 
 private val AR_HEADERS = mapOf("Accept-Language" to "ar-SA,ar;q=0.9")   // SHEIN in Arabic
 private const val SHEIN_SA = "https://ar.shein.com/"   // SHEIN GCC storefront; the country is set to Saudi Arabia on the site
-private fun searchUrl(q: String) = "${SHEIN_SA}pdsearch/${URLEncoder.encode(q.trim(), "UTF-8").replace("+", "%20")}/"
+/** SHEIN's own mobile search results page (the address SHEIN itself uses on phones) */
+private fun searchUrl(q: String) = "https://m.shein.com/ar/pdsearch/${URLEncoder.encode(q.trim(), "UTF-8").replace("+", "%20")}/"
 private const val GROUP_LINK = "https://chat.whatsapp.com/BgvVPa3GyLbI8yuVyonmlM"
 private val INDIGO = Color(0xFF1E1B4B)
 
@@ -159,7 +160,7 @@ private val READ_JS = """
     if(!/pdsearch|-c-\d|-sc-\d|imgsearch|daily-new|\/(ar\/?)?$/.test(u.split('?')[0])){var bt=(D.body&&D.body.textContent)||'';
       var bm=bt.match(/(سعر التجزئة|Retail Price)[^\d٠-٩]{0,20}([\d٠-٩][\d٠-٩.,٫]*)/);
       if(bm)return JSON.stringify({page:'product',bag:true,gid:'bag',url:u.split('#')[0],title:'باج شي إن',image:'',retail:parseFloat(n(bm[2])),egp:/(EGP|ج\.?\s?م)/.test(bt.slice(0,3000)),cur:bm[0],qty:1});}
-    var p0=D.querySelector(PR);return JSON.stringify({page:'list',cur:p0?p0.textContent.slice(0,30):''});
+    var p0=D.querySelector(PR);return JSON.stringify({page:'list',cur:p0?p0.textContent.slice(0,30):'',items:D.querySelectorAll('a[href*="-p-"]').length,url:u,len:((D.body&&D.body.textContent)||'').length});
   }
   var R=root||D, gid=m[1], retail=null, cur='';
   // the product's price block = the first price there; its HIGHEST amount is the regular price (not sale / coupon)
@@ -266,8 +267,10 @@ internal object SheinWeb {
         }
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
             val h = request.url.host ?: return null
-            return if (TRACKERS.any { h == it || h.endsWith(".$it") })
-                android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0))) else null
+            if (TRACKERS.any { h == it || h.endsWith(".$it") })
+                return android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+            if (h == "api-cmc.shein.com") return cmc(request)
+            return null
         }
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { onLoading(true) }
         override fun onPageCommitVisible(view: WebView, url: String?) { painted = true; onPainted() }
@@ -286,6 +289,35 @@ internal object SheinWeb {
             reset(); onGone()   // fresh browser, same page
             return true
         }
+    }
+
+    /**
+     * SHEIN's page settings server refuses the in-app browser's CORS check (seen in diagnostics), so SHEIN's result
+     * lists stayed empty / white. We make that same request for the page (with the page's own cookies, as Chrome
+     * would) and hand the answer back with the CORS headers the page needs. Read-only GET requests only.
+     */
+    private val http by lazy { okhttp3.OkHttpClient.Builder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
+    private var cmcLogged = 0
+    private fun cmc(request: WebResourceRequest): android.webkit.WebResourceResponse? {
+        val origin = request.requestHeaders.entries.firstOrNull { it.key.equals("Origin", true) }?.value ?: "https://m.shein.com"
+        val cors = mapOf("Access-Control-Allow-Origin" to origin, "Access-Control-Allow-Credentials" to "true",
+            "Access-Control-Allow-Methods" to "GET, POST, OPTIONS", "Access-Control-Allow-Headers" to "*, content-type, x-csrf-token",
+            "Access-Control-Max-Age" to "600")
+        if (request.method.equals("OPTIONS", true))
+            return android.webkit.WebResourceResponse("text/plain", "utf-8", 204, "No Content", cors, java.io.ByteArrayInputStream(ByteArray(0)))
+        if (!request.method.equals("GET", true)) return null
+        return runCatching {
+            val b = okhttp3.Request.Builder().url(request.url.toString())
+            request.requestHeaders.forEach { (k, v) -> if (!k.equals("X-Requested-With", true)) b.header(k, v) }
+            CookieManager.getInstance().getCookie(request.url.toString())?.let { b.header("Cookie", it) }
+            http.newCall(b.build()).execute().use { r ->
+                val bytes = r.body?.bytes() ?: ByteArray(0)
+                if (cmcLogged++ < 2) log("cmc_proxy", "${r.code} ${bytes.size}B ${request.url.path}")
+                val type = r.header("Content-Type") ?: "application/json"
+                android.webkit.WebResourceResponse(type.substringBefore(';').trim(), "utf-8", r.code, r.message.ifBlank { "OK" },
+                    cors, java.io.ByteArrayInputStream(bytes))
+            }
+        }.getOrElse { log("cmc_proxy_err", it.toString()); null }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -440,10 +472,22 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     // read the open product every 1.5 s (price after the size is chosen) + send diagnostics now and then
     LaunchedEffect(web) {
         var tick = 0
+        var listUrl = ""; var listSince = 0L; var retried = ""
         while (true) {
             web.evaluateJavascript(READ_JS) { r ->
                 val o = runCatching { c.api.json.parseToJsonElement(c.api.json.parseToJsonElement(r).jsonPrimitive.content).jsonObject }.getOrNull()
                 val p = o?.let { parse(it) }
+                // a results page that stays empty (white) → log it and reload it once
+                val lu = o?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
+                if (o?.get("page")?.jsonPrimitive?.contentOrNull == "list" && lu.contains("pdsearch") && !loading) {
+                    val items = o["items"]?.jsonPrimitive?.intOrNull ?: 0
+                    if (lu != listUrl) { listUrl = lu; listSince = System.currentTimeMillis() }
+                    else if (items == 0 && System.currentTimeMillis() - listSince > 8000 && retried != lu) {
+                        retried = lu
+                        SheinWeb.log("empty_list", "len=${o["len"]?.jsonPrimitive?.contentOrNull} $lu")
+                        web.reload()
+                    }
+                }
                 if (p?.url != product?.url || p?.needSize != product?.needSize) showPrice = showPrice && p?.url == product?.url && p?.needSize == false
                 product = p
                 if (p != null && !p.needSize && pickPopup != null) pickPopup = null   // the user picked → close our hint
