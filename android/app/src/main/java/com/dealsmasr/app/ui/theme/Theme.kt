@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.sp
 import com.dealsmasr.app.data.ThemeMode
 
 // Visual identity "عروض مصر" (v2, premium): midnight blue + champagne gold on warm ivory; midnight-black dark mode.
-val Brand = Color(0xFF0E1B3D)        // midnight
-val BrandDark = Color(0xFF070D1F)
+val Brand = Color(0xFF4338CA)        // electric indigo (matches the "flash %" logo)
+val BrandDark = Color(0xFF1E1B4B)
 val Gold = Color(0xFFC8A45D)         // champagne
 val GoldLight = Color(0xFFE8CF8F)
 val Coral = Color(0xFFE4572E)        // discount seal
@@ -37,20 +37,20 @@ fun tierColor(key: String?): Color = when (key) {
 private val LightColors = lightColorScheme(
     primary = Brand,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE4E8F3),
+    primaryContainer = Color(0xFFE0E7FF),
     onPrimaryContainer = BrandDark,
     secondary = Gold,
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFF4EAD3),
     onSecondaryContainer = Color(0xFF3B2B00),
     tertiary = Coral,
-    background = Color(0xFFFAF7F1),
+    background = Color(0xFFF7F7FB),
     onBackground = Ink,
     surface = Color.White,
     onSurface = Ink,
-    surfaceVariant = Color(0xFFF1ECE2),
+    surfaceVariant = Color(0xFFEEEFF6),
     onSurfaceVariant = Color(0xFF5C5547),
-    outline = Color(0xFFDDD3BF),
+    outline = Color(0xFFD9DBE8),
     error = Color(0xFFB3261E),
 )
 
@@ -59,16 +59,16 @@ private val DarkColors = darkColorScheme(
     onPrimary = Color(0xFF2A1E00),
     primaryContainer = Color(0xFF3A3018),
     onPrimaryContainer = Color(0xFFF6EAC8),
-    secondary = Color(0xFF9DB7EE),
+    secondary = Color(0xFFA5B4FC),
     onSecondary = BrandDark,
     secondaryContainer = Color(0xFF1A2650),
     onSecondaryContainer = Color(0xFFDCE4F7),
     tertiary = Color(0xFFFF8A65),
-    background = Color(0xFF070D1F),
+    background = Color(0xFF0B0B1A),
     onBackground = Color(0xFFEEF1F7),
-    surface = Color(0xFF0E1730),
+    surface = Color(0xFF14142B),
     onSurface = Color(0xFFEEF1F7),
-    surfaceVariant = Color(0xFF16213F),
+    surfaceVariant = Color(0xFF1E1E3F),
     onSurfaceVariant = Color(0xFFB5BED2),
     outline = Color(0xFF2E3E63),
 )

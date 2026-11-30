@@ -62,7 +62,7 @@ def main():
         print(f"::add-mask::{gk}", flush=True)
         fsecrets.append({"name": "GEMINI_API_KEY", "value": gk})
     print(f"Gemini key: {'present ✓' if gk else 'MISSING (add the GEMINI_API_KEY secret on GitHub)'}")
-    for name in ("GOOGLE_CSE_KEY", "GOOGLE_CSE_CX", "CALLMEBOT_APIKEY", "OWNER_WHATSAPP"):   # optional: free Google web search (100/day) for price comparison
+    for name in ("GOOGLE_CSE_KEY", "GOOGLE_CSE_CX", "CALLMEBOT_APIKEY", "OWNER_WHATSAPP", "SERPER_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY"):   # optional: free Google web search (100/day) for price comparison
         v = os.environ.get(name, "").strip()
         if v:
             fsecrets.append({"name": name, "value": v})

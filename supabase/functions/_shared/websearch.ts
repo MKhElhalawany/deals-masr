@@ -1,4 +1,6 @@
-// Prices of the same product anywhere on the web (Egyptian shops), free:
+// Prices of the same product anywhere on the web (Egyptian shops), free tiers only:
+//  0) Serper (Google results incl. Google Shopping prices, 2,500 free), Tavily (1,000/month free), Brave (2,000/month free)
+//     — whichever keys are set (SERPER_API_KEY / TAVILY_API_KEY / BRAVE_API_KEY), no card needed;
 //  1) Gemini with Google Search grounding (free daily allowance) reads the live web results,
 //  2) Google Programmable Search JSON API (100 free queries/day) when GOOGLE_CSE_KEY + GOOGLE_CSE_CX are set,
 //     then each shop page is read (robots.txt respected) for its schema.org price.
@@ -72,10 +74,64 @@ async function viaCse(product: string): Promise<WebOffer[]> {
   return out;
 }
 
-/** Offers for the product from across the web (deduplicated by URL). */
-export async function webOffers(product: string, price: number): Promise<WebOffer[]> {
-  const [a, b] = await Promise.all([viaGemini(product, price).catch(() => []), viaCse(product).catch(() => [])]);
-  const seen = new Set<string>();
-  return [...a, ...b].filter((o) => !seen.has(o.url) && seen.add(o.url));
+const SERPER = Deno.env.get("SERPER_API_KEY") ?? "", TAVILY = Deno.env.get("TAVILY_API_KEY") ?? "", BRAVE = Deno.env.get("BRAVE_API_KEY") ?? "";
+type Hit = { title: string; url: string; text: string; price?: number; image?: string | null };
+
+async function serper(q: string): Promise<Hit[]> {
+  if (!SERPER) return [];
+  const call = (path: string) => fetch(`https://google.serper.dev/${path}`, { method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ q, gl: "eg", hl: "ar", num: 20 }) })
+    .then((r) => r.ok ? r.json() : null).catch(() => null);
+  const [shop, web] = await Promise.all([call("shopping"), call("search")]);
+  const hits: Hit[] = [];
+  for (const s of shop?.shopping ?? []) hits.push({ title: s.title, url: s.link, text: `${s.source ?? ""} ${s.price ?? ""}`, price: egpNum(String(s.price ?? "")) || Number(String(s.price ?? "").replace(/[^\d.]/g, "")) || undefined, image: s.imageUrl ?? null });
+  for (const w of web?.organic ?? []) hits.push({ title: w.title, url: w.link, text: `${w.snippet ?? ""} ${w.price ?? ""}` });
+  return hits;
 }
-export const webSearchConfigured = () => !!(CSE_KEY && CSE_CX);
+async function tavily(q: string): Promise<Hit[]> {
+  if (!TAVILY) return [];
+  const r = await fetch("https://api.tavily.com/search", { method: "POST", signal: AbortSignal.timeout(10000),
+    headers: { Authorization: `Bearer ${TAVILY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ query: q, country: "egypt", max_results: 10, search_depth: "basic" }) }).catch(() => null);
+  if (!r?.ok) return [];
+  return ((await r.json()).results ?? []).map((x: any) => ({ title: x.title, url: x.url, text: x.content ?? "" }));
+}
+async function brave(q: string): Promise<Hit[]> {
+  if (!BRAVE) return [];
+  const r = await fetch(`https://api.search.brave.com/res/v1/web/search?q=${encodeURIComponent(q)}&country=EG&count=15`,
+    { signal: AbortSignal.timeout(8000), headers: { "X-Subscription-Token": BRAVE, Accept: "application/json" } }).catch(() => null);
+  if (!r?.ok) return [];
+  return ((await r.json()).web?.results ?? []).map((x: any) => ({ title: x.title, url: x.url, text: `${x.description ?? ""} ${(x.extra_snippets ?? []).join(" ")}` }));
+}
+
+/** Search engines → Egyptian shop offers with a price (from the result, or read from the shop page itself). */
+async function viaSearch(product: string): Promise<WebOffer[]> {
+  const q = `${product} سعر مصر`;
+  const hits = (await Promise.all([serper(q), tavily(q), brave(q)])).flat().filter((h) => h.url?.startsWith("https://"));
+  const egypt = (u: string) => /\.eg$|\.eg\//.test(host(u) + "/") || /(amazon\.eg|noon\.com|jumia\.com\.eg|btech|raneen|2b\.com\.eg|elarabygroup|cairosales|dubaiphone|carrefouregypt|hyperone|select-?ap|tradeline|elnekhely)/i.test(u);
+  const out: WebOffer[] = [];
+  const seen = new Set<string>();
+  await Promise.all(hits.slice(0, 24).map(async (h) => {
+    if (seen.has(h.url) || /google\.|youtube|facebook|wikipedia|tiktok|instagram/.test(host(h.url))) return;
+    seen.add(h.url);
+    let price = h.price && h.price > 0 ? h.price : egpNum(`${h.title} ${h.text}`);
+    let title = h.title ?? product, image = h.image ?? null;
+    if (!(price > 0) && egypt(h.url)) { const p = await pagePrice(h.url).catch(() => null); if (p) { price = p.price; title = p.title || title; image = p.image ?? image; } }
+    if (price > 0 && (egypt(h.url) || /EGP|ج\.?\s?م|جنيه/.test(h.text))) out.push({ store: host(h.url), title: title.slice(0, 200), url: h.url, price, image_url: image });
+  }));
+  return out;
+}
+
+const cache = new Map<string, { at: number; v: WebOffer[] }>();
+/** Offers for the product from across the web (deduplicated by URL, cached 6 h to save the free quotas). */
+export async function webOffers(product: string, price: number): Promise<WebOffer[]> {
+  const key = product.toLowerCase().trim().slice(0, 120);
+  const c = cache.get(key);
+  if (c && Date.now() - c.at < 6 * 3600_000) return c.v;
+  const [a, b, d] = await Promise.all([viaGemini(product, price).catch(() => []), viaCse(product).catch(() => []), viaSearch(product).catch(() => [])]);
+  const seen = new Set<string>();
+  const v = [...d, ...a, ...b].filter((o) => !seen.has(o.url) && seen.add(o.url));
+  cache.set(key, { at: Date.now(), v });
+  return v;
+}
+export const webSearchConfigured = () => !!(SERPER || TAVILY || BRAVE || (CSE_KEY && CSE_CX));

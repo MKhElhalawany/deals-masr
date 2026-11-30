@@ -85,13 +85,13 @@ fun NetImage(url: String?, modifier: Modifier = Modifier, contentScale: ContentS
 
 @Composable
 fun DiscountBadge(pct: Double, tier: String?, modifier: Modifier = Modifier, large: Boolean = false, atLeast: Boolean = false) {
-    Surface(color = tierColor(tier), shape = RoundedCornerShape(8.dp), modifier = modifier) {
+    Surface(color = tierColor(tier), shape = RoundedCornerShape(50), shadowElevation = 2.dp, modifier = modifier) {
         Text(
             text = "-${pct.toInt()}%" + (if (atLeast) "+" else "") + if (tier == "hot" || tier == "super" || tier == "mega") " 🔥" else "",
             color = Color.White,
             style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
         )
     }
 }
@@ -124,45 +124,47 @@ fun ProductCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // modern card: product on a clean white tile, capsule badges, bold price
     Card(
         modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
     ) {
-        Box {
-            NetImage(deal.imageUrl, Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-                contentScale = ContentScale.Fit)
-            DiscountBadge(deal.discountPct, deal.tier, Modifier.align(Alignment.TopStart).padding(8.dp), atLeast = !deal.hasOriginal)
-            IconButton(onClick = onFavorite, modifier = Modifier.align(Alignment.TopEnd)) {
-                Box(Modifier.size(32.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
-                    Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = "مفضلة",
-                        tint = if (isFavorite) MaterialTheme.colorScheme.primary else Color.DarkGray, modifier = Modifier.size(18.dp))
-                }
+        Box(Modifier.padding(6.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.White)) {
+                NetImage(deal.imageUrl, Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit)
+            }
+            DiscountBadge(deal.discountPct, deal.tier, Modifier.align(Alignment.TopStart).padding(6.dp), atLeast = !deal.hasOriginal)
+            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.06f))
+                .clickable(onClick = onFavorite), contentAlignment = Alignment.Center) {
+                Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = "مفضلة",
+                    tint = if (isFavorite) Color(0xFFE0245E) else Color(0xFF3A3A3A), modifier = Modifier.size(18.dp))
             }
         }
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            StoreLabel(deal.marketplaceName)
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
+                Spacer(Modifier.width(5.dp))
+                Text(deal.marketplaceName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                deal.rating?.let {
+                    Spacer(Modifier.weight(1f))
+                    Icon(Icons.Filled.Star, null, tint = Color(0xFFF5A623), modifier = Modifier.size(13.dp))
+                    Text(" ${"%.1f".format(it)}", style = MaterialTheme.typography.labelSmall)
+                }
+            }
             Text(deal.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.height(40.dp))
             PriceBlock(deal.currentPrice, deal.originalPrice, deal.savings, compact = true, minPct = deal.discountPct)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                deal.rating?.let {
-                    Icon(Icons.Filled.Star, null, tint = Color(0xFFF5A623), modifier = Modifier.size(14.dp))
-                    Text(" ${"%.1f".format(it)}", style = MaterialTheme.typography.labelSmall)
-                    Spacer(Modifier.width(6.dp))
-                }
-                Text("تحقق ${relativeTime(deal.lastChecked)}", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            }
         }
     }
 }
 
 @Composable
 fun StoreLabel(name: String) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(6.dp)) {
-        Text(name, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(50)) {
+        Text(name, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
     }
 }
 

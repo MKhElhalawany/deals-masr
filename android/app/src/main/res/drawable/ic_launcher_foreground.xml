@@ -1,23 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- عروض مصر — premium mark: champagne-gold cut gem carrying a % (a "gem of a deal"), with a spark -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- عروض مصر v3 — "flash %": the % sign whose slash is a lightning bolt (deals caught the second they drop) + an AI spark -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- soft glow -->
-    <path android:fillColor="#22E8CF8F" android:pathData="M54,55 m-30,0 a30,30 0,1 1,60 0 a30,30 0,1 1,-60 0" />
-    <!-- crown -->
-    <path android:fillColor="#FFF3DFA2" android:pathData="M30,44 L42,30 L48,44 Z" />
-    <path android:fillColor="#FFFBEFC8" android:pathData="M42,30 L66,30 L60,44 L48,44 Z" />
-    <path android:fillColor="#FFD9B45E" android:pathData="M66,30 L78,44 L60,44 Z" />
-    <!-- pavilion -->
-    <path android:fillColor="#FFD9B45E" android:pathData="M30,44 L48,44 L54,80 Z" />
-    <path android:fillColor="#FFC39A45" android:pathData="M48,44 L60,44 L54,80 Z" />
-    <path android:fillColor="#FF9C7430" android:pathData="M60,44 L78,44 L54,80 Z" />
-    <!-- girdle highlight -->
-    <path android:strokeColor="#AAFFFFFF" android:strokeWidth="0.8" android:pathData="M30,44 L78,44" />
-    <!-- % in midnight -->
-    <path android:fillColor="#FF0E1B3D" android:pathData="M50,51 m-2.3,0 a2.3,2.3 0,1 1,4.6 0 a2.3,2.3 0,1 1,-4.6 0" />
-    <path android:fillColor="#FF0E1B3D" android:pathData="M58,61 m-2.3,0 a2.3,2.3 0,1 1,4.6 0 a2.3,2.3 0,1 1,-4.6 0" />
-    <path android:fillColor="#FF0E1B3D" android:pathData="M59.2,48.6 L60.8,50.2 L48.8,63.4 L47.2,61.8 Z" />
-    <!-- spark -->
-    <path android:fillColor="#E6FFFFFF" android:pathData="M80,22 L81.4,26.6 L86,28 L81.4,29.4 L80,34 L78.6,29.4 L74,28 L78.6,26.6 Z" />
+    <!-- soft halo -->
+    <path android:fillColor="#1FFFFFFF" android:pathData="M54,55 m-31,0 a31,31 0,1 1,62 0 a31,31 0,1 1,-62 0" />
+    <!-- lightning bolt (gold gradient) -->
+    <path android:pathData="M63,25 L40,59 L53,59 L45,84 L69,48 L56,48 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="45" android:startY="25" android:endX="62" android:endY="84"
+                android:startColor="#FFFFF1C9" android:endColor="#FFE0A93A" />
+        </aapt:attr>
+    </path>
+    <!-- the two dots of % -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M36,40 m-7,0 a7,7 0,1 1,14 0 a7,7 0,1 1,-14 0" />
+    <path android:fillColor="#FFFFFFFF" android:pathData="M72,69 m-7,0 a7,7 0,1 1,14 0 a7,7 0,1 1,-14 0" />
+    <path android:fillColor="#FF4F46E5" android:pathData="M36,40 m-3,0 a3,3 0,1 1,6 0 a3,3 0,1 1,-6 0" />
+    <path android:fillColor="#FF4F46E5" android:pathData="M72,69 m-3,0 a3,3 0,1 1,6 0 a3,3 0,1 1,-6 0" />
+    <!-- AI spark -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M78,26 L79.6,31.4 L85,33 L79.6,34.6 L78,40 L76.4,34.6 L71,33 L76.4,31.4 Z" />
 </vector>
