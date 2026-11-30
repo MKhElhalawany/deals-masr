@@ -287,6 +287,29 @@ fun VerifyDeal(id: String) {
             if (r.lowest != null && r.observations > 0) Text(
                 "أقل سعر شفناه ${Money.egp(r.lowest)} · أعلى سعر ${Money.egp(r.highest ?: r.lowest)} · بنتابعه من ${maxOf(1, (r.days ?: 0.0).toInt())} يوم",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            // the same product in every store we found: "على … بكذا · على … بكذا · هنا بكذا"
+            if (r.offers.size > 1) {
+                Text("💰 مقارنة الأسعار في مصر", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                val minP = r.offers.minOf { it.price }
+                r.offers.forEach { o ->
+                    androidx.compose.material3.Surface(
+                        onClick = { if (o.url.isNotBlank()) openUrl(ctx, o.url) },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (o.here) color.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (o.here) "⭐ هنا (${o.store})" else o.store, modifier = Modifier.weight(1f),
+                                fontWeight = if (o.here) FontWeight.Black else FontWeight.Normal, maxLines = 1)
+                            if (o.price <= minP) Text("الأرخص ", color = com.dealsmasr.app.ui.theme.Success, style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold)
+                            Text(Money.egp(o.price), fontWeight = FontWeight.Bold, color = if (o.here) color else Color.Unspecified)
+                        }
+                    }
+                }
+                if (r.cheaper == null && r.saving >= 1) Text("✅ صفقة ناجحة — بتوفّر لحد ${Money.egp(r.saving)} عن باقي المواقع",
+                    color = com.dealsmasr.app.ui.theme.Success, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleSmall)
+            }
             r.cheaper?.let { ch ->
                 Button(onClick = { openUrl(ctx, ch.url) }, modifier = Modifier.fillMaxWidth()) {
                     Text("لقينا أرخص على ${r.cheaperStore}: ${Money.egp(ch.currentPrice)} — اشتري من هنا ←")

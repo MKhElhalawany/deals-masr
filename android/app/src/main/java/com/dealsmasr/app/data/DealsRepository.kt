@@ -199,7 +199,9 @@ class DealsRepository(
     // ───────── "يستاهل ولا لأ؟"
     data class Verdict(val verdict: String, val code: String, val score: Int?, val explanation: String, val ai: Boolean,
                        val lowest: Double?, val highest: Double?, val days: Double?, val observations: Int,
-                       val cheaper: DealDto?, val cheaperStore: String?)
+                       val cheaper: DealDto?, val cheaperStore: String?,
+                       val offers: List<PriceOffer> = emptyList(), val saving: Double = 0.0)
+    data class PriceOffer(val store: String, val price: Double, val url: String, val here: Boolean)
 
     suspend fun verify(id: String): Verdict {
         val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "verify"); put("deal_id", id) })).jsonObject
@@ -215,7 +217,11 @@ class DealsRepository(
         return Verdict(o.str("verdict").orEmpty(), o.str("code").orEmpty(), (o["score"] as? JsonPrimitive)?.intOrNull,
             o.str("explanation").orEmpty(), (o["ai"] as? JsonPrimitive)?.booleanOrNull == true,
             f?.num("lowest_seen"), f?.num("highest_seen"), f?.num("days_tracked"), (f?.get("observations") as? JsonPrimitive)?.intOrNull ?: 0,
-            cheaper, cheaper?.marketplaceName)
+            cheaper, cheaper?.marketplaceName,
+            (o["offers"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
+                (e as? JsonObject)?.let { x -> x.num("price")?.let { pr -> PriceOffer(x.str("store").orEmpty(), pr, x.str("url").orEmpty(),
+                    (x["here"] as? JsonPrimitive)?.booleanOrNull == true) } }
+            }, o.num("saving") ?: 0.0)
     }
 
     // ───────── assistant

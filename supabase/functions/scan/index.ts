@@ -310,7 +310,7 @@ async function whatsappOwner(o: any) {
   ].filter(Boolean).join("\n"));
   const text = [`🛍️ طلب شي إن جديد #${o.id}`, `العميل: ${o.customer_name} — ${o.customer_phone}` + (o.phone2 ? ` / ${o.phone2}` : ""),
     `العنوان: ${o.address ?? "-"}`, ...lines, `الشحن: ${o.delivery_fee_egp} ج.م`, `💰 الإجمالي: ${o.total_egp} ج.م`,
-    `💵 العربون (50%): ${o.deposit_egp} ج.م — صورة التحويل: ${photo}`,
+    `💵 الديبوزت (50%): ${o.deposit_egp} ج.م — صورة التحويل: ${photo}`,
     `✅ تأكيد الطلب: ${await link("confirm")}`, `❌ رفض الطلب: ${await link("reject")}`].join("\n").slice(0, 3800);
   const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${phone}&apikey=${encodeURIComponent(key)}&text=${encodeURIComponent(text)}`,
     { signal: AbortSignal.timeout(15_000) }).catch(() => null);
@@ -339,7 +339,8 @@ async function runOrder(id: string) {
 // ───────── one-time store probe (Phase 0): ONE plain request per call, allowlisted hosts only, no retries,
 // no cookies, no challenge solving. Returns what the page offers, not the page.
 const PROBE_HOSTS = ["www.amazon.eg", "www.noon.com", "www.jumia.com.eg", "www.defacto.com", "defacto.com", "www.lcwaikiki.eg",
-  "lcwaikiki.eg", "townteam.com", "www.townteam.com", "www.townteam.com.eg", "townteam.com.eg", "www.raneen.com", "raneen.com", "btech.com", "www.btech.com", "eg.pricena.com", "yaoota.com", "t.me"];
+  "lcwaikiki.eg", "townteam.com", "www.townteam.com", "www.townteam.com.eg", "townteam.com.eg", "www.raneen.com", "raneen.com", "btech.com", "www.btech.com", "2b.com.eg", "www.2b.com.eg", "www.elarabygroup.com", "elarabygroup.com",
+  "www.carrefouregypt.com", "dubaiphone.net", "www.dubaiphone.net", "eg.pricena.com", "yaoota.com", "t.me"];
 async function probe(url: string) {
   const u = new URL(url);
   if (!PROBE_HOSTS.includes(u.hostname)) return { error: "host not allowed" };

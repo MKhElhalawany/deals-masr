@@ -175,7 +175,7 @@ fun OrderDetailScreen(id: String, onBack: () -> Unit) {
         val celebrate = o.confirmedAt != null && o.status !in setOf("cancelled") && settings != null && o.id !in settings!!.celebrated
         Column(Modifier.padding(pad).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val banner = when (o.status) {
-                "submitted" -> "⏳ طلبك وصلنا ومستني مراجعة العربون — هيتأكد هنا أول ما نراجعه" to MaterialTheme.colorScheme.secondaryContainer
+                "submitted" -> "⏳ طلبك وصلنا ومستني مراجعة الديبوزت — هيتأكد هنا أول ما نراجعه" to MaterialTheme.colorScheme.secondaryContainer
                 "cancelled" -> "❌ الطلب اترفض. كلّم خدمة العملاء 01050038728" to MaterialTheme.colorScheme.errorContainer
                 else -> "✅ تم تأكيد الطلب بنجاح! لأي مشكلة: خدمة العملاء 01050038728" to MaterialTheme.colorScheme.primaryContainer
             }

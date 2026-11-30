@@ -11,7 +11,10 @@ import { webOffers } from "../_shared/websearch.ts";
 const URL_ = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
 const KEY = Deno.env.get("SERVICE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const COLS = "id,store_id,title,url,image_url,category,audit_status,audit_note,typical_low,typical_high,brand,seller,original_price,current_price,discount_pct,deal_pct,min_discount_pct,best_price,rating,rating_count,active,deal_since,last_checked,updated_at";
-const STORE_AR: Record<string, string> = { amazon: "أمازون", noon: "نون", jumia: "جوميا", townteam: "تاون تيم" };
+const STORE_AR: Record<string, string> = { amazon: "أمازون", noon: "نون", jumia: "جوميا", townteam: "تاون تيم", btech: "بي تك", raneen: "رنين",
+  "2b": "2B", elaraby: "العربي", carrefour: "كارفور", dubaiphone: "دبي فون" };
+/** store id or web host → a readable name ("www.btech.com" → "btech.com") */
+const storeName = (s: string) => STORE_AR[s] ?? s.replace(/^www\./, "");
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, apikey, content-type" };
 
 async function rest(method: string, path: string, body?: unknown, prefer = "return=representation"): Promise<any> {
@@ -141,7 +144,7 @@ async function verify(dealId: string) {
   if (!d) return { error: "العرض ده مبقاش موجود" };
   const price = Number(d.current_price);
   const cached = (await rest("GET", `deal_verdicts?select=result,created_at&deal_id=eq.${enc(dealId)}&price=eq.${price}`))[0];
-  if (cached && cached.result?.code !== "insufficient" && Date.now() - Date.parse(cached.created_at) < 12 * 3600_000) return cached.result;
+  if (cached && cached.result?.code !== "insufficient" && Array.isArray(cached.result?.offers) && Date.now() - Date.parse(cached.created_at) < 12 * 3600_000) return cached.result;
 
   const hist: { current_price: string; original_price: string | null; checked_at: string }[] =
     await rest("GET", `price_history?select=current_price,original_price,checked_at&deal_id=eq.${enc(dealId)}&order=checked_at.asc&limit=500`);
@@ -184,7 +187,7 @@ async function verify(dealId: string) {
   let verdict: string, code: string, score: number | null = null;
   if (cheaper) { code = "cheaper"; verdict = "مايستاهلش — فيه أرخص"; }
   else if (fakeNote || (orig && enough && !origEverCharged && days >= 7 && highest <= price * 1.03)) { code = "fake"; verdict = "الخصم مش موثوق"; }
-  else if (matches.length && price <= cheapest!.price * 1.01) { code = Number(d.deal_pct) >= 30 ? "excellent" : "good"; verdict = "يستاهل ✓ — ده أرخص سعر لقيناه"; }
+  else if (matches.length && price <= cheapest!.price * 1.01) { code = Number(d.deal_pct) >= 30 ? "excellent" : "good"; verdict = "يستاهل ✓ — صفقة ناجحة، ده أرخص سعر في مصر"; }
   else if (tLow && tHigh && price <= tLow) { code = "excellent"; verdict = "يستاهل ✓ — أقل من سعره المعتاد"; }
   else if (tHigh && price <= tHigh) { code = "good"; verdict = "يستاهل — سعر كويس"; }
   else if (tHigh && price > tHigh * 1.15) { code = "normal"; verdict = "غالي شوية عن سعره المعتاد"; }
@@ -203,25 +206,33 @@ async function verify(dealId: string) {
     discount_pct: Number(d.deal_pct ?? 0), observations: hist.length, days_tracked: Math.round(days * 10) / 10,
     lowest_seen: lowest, highest_seen: highest, original_ever_charged: orig ? origEverCharged : "no original price shown",
     coupon_price: d.best_price ? Number(d.best_price) : null,
-    cheaper_elsewhere: cheaper ? { store: STORE_AR[cheaper.store_id] ?? cheaper.store_id, price: Number(cheaper.current_price) } : null,
-    same_product_offers: matches.slice(0, 5).map((m) => ({ store: STORE_AR[m.store] ?? m.store, price: m.price })),
+    cheaper_elsewhere: cheaper ? { store: storeName(cheaper.store_id), price: Number(cheaper.current_price) } : null,
+    same_product_offers: matches.slice(0, 6).map((m) => ({ store: storeName(m.store), price: m.price })),
     typical_price_egypt: tHigh ? { low: tLow, high: tHigh, source: "تقدير الذكاء الاصطناعي" } : null,
     fake_reason: fakeNote, verdict,
   };
   const g = await gemini(
     "انت مساعد تسوق مصري أمين. اكتب 2 إلى 3 جمل قصيرة بالعامية المصرية تشرح الحكم على العرض باستخدام الأرقام المعطاة فقط. " +
+    "لو فيه same_product_offers قارن صراحة: نفس المنتج على المتجر الفلاني بكذا وعلى التاني بكذا وهنا بكذا، ولو هنا الأرخص قول إنها صفقة ناجحة ووفّرت كام. " +
     "ممنوع تخترع أسعار أو تواريخ أو معلومات مش موجودة. لو البيانات قليلة قول كده بوضوح.",
     [{ role: "user", text: JSON.stringify(facts) }], { maxTokens: 220, temperature: 0.3 });
   const fallback = [
     cheaper ? `نفس المنتج تقريباً على ${facts.cheaper_elsewhere!.store} بـ ${Math.round(cheaper.current_price)} ج.م بدل ${Math.round(price)}.` : null,
-    !cheaper && matches.length ? `قارنّا بـ ${matches.length} عرض لنفس المنتج، وده أرخصهم.` : null,
+    !cheaper && matches.length ? `نفس المنتج: ${matches.slice(0, 3).map((m) => `على ${storeName(m.store)} بـ ${Math.round(m.price)} ج.م`).join("، ")}، وهنا بـ ${Math.round(price)} ج.م — صفقة ناجحة.` : null,
     tHigh ? `سعره المعتاد في مصر تقريباً من ${Math.round(tLow ?? tHigh * 0.8)} لـ ${Math.round(tHigh)} ج.م.` : null,
     fakeNote ? `تنبيه: ${fakeNote}.` : null,
     enough ? `أقل سعر شفناه ${Math.round(lowest)} ج.م وأعلى سعر ${Math.round(highest)} ج.م خلال ${Math.max(1, Math.round(days))} يوم.` :
       null,
     orig && enough && !origEverCharged ? "السعر قبل الخصم ماشفناهوش متباع بيه قبل كده." : null,
   ].filter(Boolean).join(" ");
-  const result = { verdict, code, score, explanation: g?.text ?? fallback, ai: !!g, model: g?.model ?? null, facts,
+  // every place selling the same product, cheapest first, with this deal marked "here"
+  const offers = [
+    { store: storeName(d.store_id), price, url: d.url, here: true },
+    ...matches.filter((m) => m.url !== d.url).map((m) => ({ store: storeName(m.store), price: m.price, url: m.url, here: false })),
+  ].sort((a, b) => a.price - b.price).slice(0, 8);
+  const others = offers.filter((o) => !o.here);
+  const saving = !cheaper && others.length ? Math.max(0, Math.round(Math.max(...others.map((o) => o.price)) - price)) : 0;
+  const result = { verdict, code, score, explanation: g?.text ?? fallback, ai: !!g, model: g?.model ?? null, facts, offers, saving,
     history: hist.slice(-60).map((h) => ({ at: h.checked_at, price: Number(h.current_price) })),
     cheaper: cheaper ? { id: cheaper.id, store: cheaper.store_id, title: cheaper.title, url: cheaper.url, price: Number(cheaper.current_price), image_url: cheaper.image_url } : null };
   await rest("POST", "deal_verdicts", [{ deal_id: dealId, price, result }], "return=minimal,resolution=merge-duplicates").catch(() => {});

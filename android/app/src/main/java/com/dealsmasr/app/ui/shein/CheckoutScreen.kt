@@ -58,7 +58,7 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var placedId by remember { mutableStateOf<String?>(null) }   // order saved, deposit photo still to send
-    var depositInfo by remember { mutableStateOf("حوّل العربون على فودافون كاش أو إنستاباي على رقم 01050038728، وصوّر التحويل وارفعه هنا.") }
+    var depositInfo by remember { mutableStateOf("حوّل الديبوزت على فودافون كاش أو إنستاباي على رقم 01050038728، وصوّر التحويل وارفعه هنا.") }
     val pick = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { if (it != null) proof = it }
 
@@ -105,7 +105,7 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
             // 50% deposit
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("💵 عربون 50% لتأكيد الطلب: ${deposit?.let { Money.egp(it) } ?: "-"}", style = MaterialTheme.typography.titleMedium,
+                    Text("💵 ديبوزت 50% لتأكيد الطلب: ${deposit?.let { Money.egp(it) } ?: "-"}", style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Black)
                     Text(depositInfo, style = MaterialTheme.typography.bodyMedium)
                     Text("الباقي (${b?.totalEgp?.subtract(deposit ?: java.math.BigDecimal.ZERO)?.let { Money.egp(it) } ?: "-"}) عند الاستلام.",
@@ -133,7 +133,7 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
                 },
                 enabled = !busy && (b != null || placedId != null) && name.isNotBlank() && phoneOk && phone2Ok && address.isNotBlank() && proof != null,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
-            ) { Text(if (busy) "جاري الإرسال…" else if (placedId != null) "إعادة إرسال صورة التحويل" else "أكّد الطلب وابعت العربون") }
+            ) { Text(if (busy) "جاري الإرسال…" else if (placedId != null) "إعادة إرسال صورة التحويل" else "أكّد الطلب وابعت الديبوزت") }
             Text("بعد ما نراجع التحويل هيوصلك تأكيد الطلب هنا في الأبليكيشن. لأي مشكلة: خدمة العملاء 01050038728",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

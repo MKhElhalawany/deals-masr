@@ -184,7 +184,7 @@ fun SheinScreen(sharedText: String?, onSharedConsumed: () -> Unit, onCheckout: (
             item {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("🛍️ سلتك من شي إن", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                    Text("راجع طلباتك، وأكّد الطلب بعربون 50% — الباقي عند الاستلام.", style = MaterialTheme.typography.bodyMedium,
+                    Text("راجع طلباتك، وأكّد الطلب بديبوزت 50% — الباقي عند الاستلام.", style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         androidx.compose.material3.OutlinedButton(onClick = onOrders, modifier = Modifier.weight(1f)) { Text("📦 طلباتي") }

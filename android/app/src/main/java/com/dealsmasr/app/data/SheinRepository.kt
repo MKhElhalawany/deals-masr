@@ -207,6 +207,14 @@ class SheinRepository(
             val bmp = context.contentResolver.openInputStream(uri)?.use {
                 android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
             } ?: error("الصورة مش واضحة")
+            queryFor(bmp)
+        }
+    }
+
+    /** Same, for a photo just taken with the camera. */
+    suspend fun imageSearchQuery(bmp: android.graphics.Bitmap): Result<Pair<String, String>> = withContext(Dispatchers.IO) { runCatching { queryFor(bmp) } }
+
+    private suspend fun queryFor(bmp: android.graphics.Bitmap): Pair<String, String> {
             val k = 640f / maxOf(bmp.width, bmp.height)
             val small = if (k < 1f) android.graphics.Bitmap.createScaledBitmap(bmp, (bmp.width * k).toInt(), (bmp.height * k).toInt(), true) else bmp
             val out = java.io.ByteArrayOutputStream()
@@ -217,8 +225,7 @@ class SheinRepository(
             })).jsonObject
             o["error"]?.jsonPrimitive?.contentOrNull?.let { error(it) }
             val q = o["query"]?.jsonPrimitive?.contentOrNull ?: error("معرفناش نحدد المنتج من الصورة")
-            q to (o["arabic"]?.jsonPrimitive?.contentOrNull ?: "")
-        }
+            return q to (o["arabic"]?.jsonPrimitive?.contentOrNull ?: "")
     }
 
     /** A product the user picked while browsing SHEIN Saudi in the app (price read from the product page). */

@@ -80,7 +80,7 @@ def main():
     sent = {"n": 0}
 
     def probe(store, url, robots: Robots | None, why: str):
-        if sent["n"] >= 12 or sum(1 for r in RAW.get(store, []) if "skipped" not in r) >= 5:   # hard budget
+        if sent["n"] >= 14 or sum(1 for r in RAW.get(store, []) if "skipped" not in r) >= 5:   # hard budget
             RAW.setdefault(store, []).append({"url": url, "skipped": "budget reached", "why": why})
             return None
         if robots is not None and not robots.ok(url):
@@ -97,11 +97,14 @@ def main():
         r = probe(store, f"{origin}/robots.txt", None, "robots.txt")
         return r, Robots(r.get("robots") if r and r.get("status") == 200 else None)
 
-    # ── Probe 4 (run once): price-comparison sources + the owner's Telegram channel (≤3 requests each)
+    # ── Probe 5 (run once): new Egyptian stores — robots.txt + one search page each
     for store, origin, pages in (
-        ("pricena", "https://eg.pricena.com", ["https://eg.pricena.com/en/search?s=air+fryer"]),
-        ("yaoota", "https://yaoota.com", ["https://yaoota.com/en-eg/search/?q=air+fryer"]),
-        ("telegram", "https://t.me", ["https://t.me/s/deals_me"]),
+        ("btech", "https://btech.com", ["https://btech.com/en/catalogsearch/result/?q=air+fryer"]),
+        ("raneen", "https://www.raneen.com", ["https://www.raneen.com/en/catalogsearch/result/?q=air+fryer"]),
+        ("2b", "https://2b.com.eg", ["https://2b.com.eg/en/catalogsearch/result/?q=air+fryer"]),
+        ("elaraby", "https://www.elarabygroup.com", ["https://www.elarabygroup.com/en/catalogsearch/result/?q=air+fryer"]),
+        ("carrefour", "https://www.carrefouregypt.com", ["https://www.carrefouregypt.com/mafegy/en/search?keyword=air%20fryer"]),
+        ("dubaiphone", "https://dubaiphone.net", ["https://dubaiphone.net/?s=iphone&post_type=product"]),
     ):
         _, rb = robots_of(store, origin)
         for u in pages:
