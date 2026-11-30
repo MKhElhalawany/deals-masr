@@ -541,7 +541,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 AndroidView({ (web.parent as? ViewGroup)?.removeView(web); web }, Modifier.fillMaxSize())
                 // branded placeholder until SHEIN draws its first page (instead of a white screen)
-                AnimatedVisibility(!painted, enter = fadeIn(), exit = fadeOut()) { SheinSplash() }
+                androidx.compose.animation.AnimatedVisibility(visible = !painted, enter = fadeIn(), exit = fadeOut()) { SheinSplash() }
                 if (photoBusy) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
                     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
                         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
