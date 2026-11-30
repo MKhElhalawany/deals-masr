@@ -291,36 +291,55 @@ async function runShein(id: number) {
   return patch;
 }
 
-/** New order → WhatsApp message to the owner's own number (free CallMeBot API, set up once by the owner). */
-async function whatsappOwner(o: any) {
-  const key = Deno.env.get("CALLMEBOT_APIKEY") ?? "", phone = (Deno.env.get("OWNER_WHATSAPP") ?? "201050038728").replace(/\D/g, "");
-  if (!key) return false;
+/**
+ * New order → message to the owner with the products, the customer, the deposit screenshot and ✅ / ❌ links.
+ * Telegram bot first (free, official, the screenshot arrives as a real photo with buttons); CallMeBot WhatsApp as
+ * a backup when its key is set.
+ */
+async function notifyOwner(o: any) {
   const items: any[] = Array.isArray(o.items) ? o.items : [];
   if (!o.deposit_path) return false;   // waits for the 50% deposit screenshot
   const sign = await fetch(`${URL_}/storage/v1/object/sign/${o.deposit_path}`, { method: "POST",
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ expiresIn: 14 * 86400 }) })
     .then((r) => r.ok ? r.json() : null).catch(() => null);
-  const photo = sign?.signedURL ? `${URL_}/storage/v1${sign.signedURL}` : "(مفيش صورة)";
+  const photo = sign?.signedURL ? `${URL_}/storage/v1${sign.signedURL}` : null;
   const link = async (d: string) => `${URL_}/functions/v1/scan?job=decide&id=${o.id}&d=${d}&t=${await decideToken(o.id, d)}`;
+  const [yes, no] = [await link("confirm"), await link("reject")];
   const lines = items.map((it, i) => [
     `${i + 1}) ${String(it.title ?? "").slice(0, 90)}`,
     `المقاس: ${it.size || "-"} | اللون: ${it.color || "-"} | الكمية: ${it.quantity ?? 1}`,
     `السعر: ${it.lineTotalEgp ?? it.line_total_egp ?? "-"} ج.م`,
     String(it.productUrl ?? it.product_url ?? ""),
   ].filter(Boolean).join("\n"));
-  const text = [`🛍️ طلب شي إن جديد #${o.id}`, `العميل: ${o.customer_name} — ${o.customer_phone}` + (o.phone2 ? ` / ${o.phone2}` : ""),
+  const head = [`🛍️ طلب شي إن جديد #${o.id}`, `العميل: ${o.customer_name} — ${o.customer_phone}` + (o.phone2 ? ` / ${o.phone2}` : ""),
     `العنوان: ${o.address ?? "-"}`, ...lines, `الشحن: ${o.delivery_fee_egp} ج.م`, `💰 الإجمالي: ${o.total_egp} ج.م`,
-    `💵 الديبوزت (50%): ${o.deposit_egp} ج.م — صورة التحويل: ${photo}`,
-    `✅ تأكيد الطلب: ${await link("confirm")}`, `❌ رفض الطلب: ${await link("reject")}`].join("\n").slice(0, 3800);
-  const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${phone}&apikey=${encodeURIComponent(key)}&text=${encodeURIComponent(text)}`,
-    { signal: AbortSignal.timeout(15_000) }).catch(() => null);
-  return !!r?.ok;
+    `💵 الديبوزت (50%): ${o.deposit_egp} ج.م`];
+  let sent = false;
+
+  const tg = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "", chat = Deno.env.get("TELEGRAM_OWNER_CHAT") ?? "";
+  if (tg && chat) {
+    const api = (m: string, body: unknown) => fetch(`https://api.telegram.org/bot${tg}/${m}`, { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(20_000) })
+      .then((r) => r.ok).catch(() => false);
+    const buttons = { inline_keyboard: [[{ text: "✅ تأكيد الطلب", url: yes }, { text: "❌ رفض الطلب", url: no }],
+      ...(photo ? [[{ text: "🧾 افتح صورة التحويل", url: photo }]] : [])] };
+    if (photo) await api("sendPhoto", { chat_id: chat, photo, caption: `🧾 صورة تحويل الديبوزت — طلب #${o.id} (${o.deposit_egp} ج.م)` });
+    sent = await api("sendMessage", { chat_id: chat, text: head.join("\n").slice(0, 4000), reply_markup: buttons, disable_web_page_preview: true });
+  }
+  const key = Deno.env.get("CALLMEBOT_APIKEY") ?? "", phone = (Deno.env.get("OWNER_WHATSAPP") ?? "201050038728").replace(/\D/g, "");
+  if (key) {
+    const text = [...head, `صورة التحويل: ${photo ?? "(مفيش)"}`, `✅ تأكيد الطلب: ${yes}`, `❌ رفض الطلب: ${no}`].join("\n").slice(0, 3800);
+    const r = await fetch(`https://api.callmebot.com/whatsapp.php?phone=${phone}&apikey=${encodeURIComponent(key)}&text=${encodeURIComponent(text)}`,
+      { signal: AbortSignal.timeout(15_000) }).catch(() => null);
+    sent = sent || !!r?.ok;
+  }
+  return sent;
 }
 
 async function runOrder(id: string) {
   const o = (await select(`orders?select=id,user_id,status,customer_name,customer_phone,phone2,address,items,delivery_fee_egp,total_egp,deposit_path,deposit_egp,owner_notified&id=eq.${encodeURIComponent(id)}`))[0];
   if (!o) return { skipped: true };
-  const wa = o.status === "submitted" && !o.owner_notified ? await whatsappOwner(o) : false;
+  const wa = o.status === "submitted" && !o.owner_notified ? await notifyOwner(o) : false;
   if (wa) await rest("PATCH", `orders?id=eq.${o.id}`, { owner_notified: true });
   if (!pushEnabled()) return { skipped: "push off", whatsapp: wa };
   if (o.status === "confirmed") {

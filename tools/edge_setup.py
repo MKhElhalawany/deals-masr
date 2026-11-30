@@ -37,6 +37,40 @@ def q(s: str) -> str:
     return "'" + s.replace("'", "''") + "'"
 
 
+def telegram_owner_chat(ref: str) -> str:
+    """The owner's Telegram chat with the orders bot. Given as TELEGRAM_OWNER_CHAT, or found once from the bot's
+    messages (the owner sends /start to the new bot) and kept in Vault, because Telegram forgets messages after a day."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        print("TELEGRAM_BOT_TOKEN: not set (orders bot off)")
+        return ""
+    print(f"::add-mask::{token}", flush=True)
+    chat = os.environ.get("TELEGRAM_OWNER_CHAT", "").strip()
+    if not chat:
+        row = S.sql(ref, "select decrypted_secret as s from vault.decrypted_secrets where name = 'telegram_owner_chat'") or []
+        chat = (row[0].get("s") if row else "") or ""
+    if not chat:
+        import httpx
+        try:
+            ups = httpx.get(f"https://api.telegram.org/bot{token}/getUpdates", timeout=20).json().get("result", [])
+        except Exception:
+            ups = []
+        chats = {str(u["message"]["chat"]["id"]) for u in ups
+                 if u.get("message", {}).get("chat", {}).get("type") == "private"}
+        if len(chats) == 1:
+            chat = chats.pop()
+            S.sql(ref, f"select vault.create_secret('{chat}', 'telegram_owner_chat', 'owner chat with the orders bot')")
+            try:
+                httpx.post(f"https://api.telegram.org/bot{token}/sendMessage", timeout=20, json={"chat_id": chat,
+                    "text": "✅ بوت طلبات عروض مصر اشتغل. أي طلب شي إن جديد هيوصلك هنا بصورة التحويل وزراير التأكيد والرفض."})
+            except Exception:
+                pass
+        elif len(chats) > 1:
+            print("Telegram: more than one person messaged the bot — set the TELEGRAM_OWNER_CHAT secret to the owner's chat id")
+    print(f"Telegram orders bot: {'connected ✓' if chat else 'waiting — open the bot in Telegram and press Start, then re-run'}")
+    return chat
+
+
 def main():
     if not S.TOKEN:
         print("::notice::no SUPABASE_ACCESS_TOKEN — skipping edge scanner setup")
@@ -62,12 +96,15 @@ def main():
         print(f"::add-mask::{gk}", flush=True)
         fsecrets.append({"name": "GEMINI_API_KEY", "value": gk})
     print(f"Gemini key: {'present ✓' if gk else 'MISSING (add the GEMINI_API_KEY secret on GitHub)'}")
-    for name in ("GOOGLE_CSE_KEY", "GOOGLE_CSE_CX", "CALLMEBOT_APIKEY", "OWNER_WHATSAPP", "SERPER_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY"):   # optional: free Google web search (100/day) for price comparison
+    for name in ("GOOGLE_CSE_KEY", "GOOGLE_CSE_CX", "CALLMEBOT_APIKEY", "OWNER_WHATSAPP", "TELEGRAM_BOT_TOKEN", "SERPER_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY"):   # optional: free Google web search (100/day) for price comparison
         v = os.environ.get(name, "").strip()
         if v:
             fsecrets.append({"name": name, "value": v})
         print(f"{name}: {'present ✓' if v else 'not set'}")
-    auto = "true" if os.environ.get("CALLMEBOT_APIKEY", "").strip() else "false"   # orders go to the owner's WhatsApp by the server
+    tg_chat = telegram_owner_chat(ref)
+    if tg_chat:
+        fsecrets.append({"name": "TELEGRAM_OWNER_CHAT", "value": tg_chat})
+    auto = "true" if (os.environ.get("CALLMEBOT_APIKEY", "").strip() or tg_chat) else "false"   # the server notifies the owner itself
     S.sql(ref, f"insert into public.app_config (key, value) values ('order_whatsapp_auto', '{auto}'::jsonb) on conflict (key) do update set value = excluded.value")
     fsa = os.environ.get("FIREBASE_SERVICE_ACCOUNT", "").strip()
     if fsa:
