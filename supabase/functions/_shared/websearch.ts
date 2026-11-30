@@ -75,7 +75,7 @@ async function viaCse(product: string): Promise<WebOffer[]> {
 }
 
 const SERPER = Deno.env.get("SERPER_API_KEY") ?? "", TAVILY = Deno.env.get("TAVILY_API_KEY") ?? "", BRAVE = Deno.env.get("BRAVE_API_KEY") ?? "";
-type Hit = { title: string; url: string; text: string; price?: number; image?: string | null };
+type Hit = { title: string; url: string; text: string; price?: number; image?: string | null; source?: string; shop?: boolean };
 
 async function serper(q: string): Promise<Hit[]> {
   if (!SERPER) return [];
@@ -84,8 +84,9 @@ async function serper(q: string): Promise<Hit[]> {
     .then((r) => r.ok ? r.json() : null).catch(() => null);
   const [shop, web] = await Promise.all([call("shopping"), call("search")]);
   const hits: Hit[] = [];
-  for (const s of shop?.shopping ?? []) hits.push({ title: s.title, url: s.link, text: `${s.source ?? ""} ${s.price ?? ""}`, price: egpNum(String(s.price ?? "")) || Number(String(s.price ?? "").replace(/[^\d.]/g, "")) || undefined, image: s.imageUrl ?? null });
+  for (const s of shop?.shopping ?? []) hits.push({ title: s.title, url: s.link, text: `${s.source ?? ""} ${s.price ?? ""}`, price: egpNum(String(s.price ?? "")) || Number(String(s.price ?? "").replace(/[^\d.]/g, "")) || undefined, image: s.imageUrl ?? null, source: s.source ? String(s.source) : undefined, shop: true });
   for (const w of web?.organic ?? []) hits.push({ title: w.title, url: w.link, text: `${w.snippet ?? ""} ${w.price ?? ""}` });
+  lastRaw = `serper: ${shop?.shopping?.length ?? "x"} shopping, ${web?.organic?.length ?? "x"} web`;
   return hits;
 }
 async function tavily(q: string): Promise<Hit[]> {
@@ -111,13 +112,14 @@ async function viaSearch(product: string): Promise<WebOffer[]> {
   const egypt = (u: string) => /\.eg$|\.eg\//.test(host(u) + "/") || /(amazon\.eg|noon\.com|jumia\.com\.eg|btech|raneen|2b\.com\.eg|elarabygroup|cairosales|dubaiphone|carrefouregypt|hyperone|select-?ap|tradeline|elnekhely)/i.test(u);
   const out: WebOffer[] = [];
   const seen = new Set<string>();
-  await Promise.all(hits.slice(0, 24).map(async (h) => {
-    if (seen.has(h.url) || /google\.|youtube|facebook|wikipedia|tiktok|instagram/.test(host(h.url))) return;
+  await Promise.all(hits.slice(0, 36).map(async (h) => {
+    if (seen.has(h.url) || (!h.shop && /google\.|youtube|facebook|wikipedia|tiktok|instagram/.test(host(h.url)))) return;
     seen.add(h.url);
     let price = h.price && h.price > 0 ? h.price : egpNum(`${h.title} ${h.text}`);
     let title = h.title ?? product, image = h.image ?? null;
     if (!(price > 0) && egypt(h.url)) { const p = await pagePrice(h.url).catch(() => null); if (p) { price = p.price; title = p.title || title; image = p.image ?? image; } }
-    if (price > 0 && (egypt(h.url) || /EGP|ج\.?\s?م|جنيه/.test(h.text))) out.push({ store: host(h.url), title: title.slice(0, 200), url: h.url, price, image_url: image });
+    // Google Shopping results for Egypt are priced in EGP; the shop's name comes with them
+    if (price > 0 && (h.shop || egypt(h.url) || /EGP|ج\.?\s?م|جنيه/.test(h.text))) out.push({ store: (h.source || host(h.url)).slice(0, 40), title: title.slice(0, 200), url: h.url, price, image_url: image });
   }));
   return out;
 }
