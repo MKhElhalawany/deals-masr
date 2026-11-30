@@ -79,14 +79,16 @@ type Hit = { title: string; url: string; text: string; price?: number; image?: s
 
 async function serper(q: string): Promise<Hit[]> {
   if (!SERPER) return [];
-  const call = (path: string) => fetch(`https://google.serper.dev/${path}`, { method: "POST", signal: AbortSignal.timeout(8000),
-    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ q, gl: "eg", hl: "ar", num: 20 }) })
-    .then((r) => r.ok ? r.json() : null).catch(() => null);
-  const [shop, web] = await Promise.all([call("shopping"), call("search")]);
   const hits: Hit[] = [];
-  for (const s of shop?.shopping ?? []) hits.push({ title: s.title, url: s.link, text: `${s.source ?? ""} ${s.price ?? ""}`, price: egpNum(String(s.price ?? "")) || Number(String(s.price ?? "").replace(/[^\d.]/g, "")) || undefined, image: s.imageUrl ?? null, source: s.source ? String(s.source) : undefined, shop: true });
+  const call = (path: string, query: string, hl: string) => fetch(`https://google.serper.dev/${path}`, { method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ q: query, gl: "eg", hl, num: 20 }) })
+    .then((r) => r.ok ? r.json() : null).catch(() => null);
+  // Google Shopping has no Egypt results, so: Arabic + English Google searches limited to Egypt
+  const en = q.replace(/سعر مصر$/, "").trim() + " price Egypt";
+  const [web, web2] = await Promise.all([call("search", q, "ar"), call("search", en, "en")]);
+  for (const w of web2?.organic ?? []) hits.push({ title: w.title, url: w.link, text: `${w.snippet ?? ""} ${w.price ?? ""}` });
   for (const w of web?.organic ?? []) hits.push({ title: w.title, url: w.link, text: `${w.snippet ?? ""} ${w.price ?? ""}` });
-  lastRaw = `serper: ${shop?.shopping?.length ?? "x"} shopping, ${web?.organic?.length ?? "x"} web`;
+  lastRaw = `serper: ${web?.organic?.length ?? "x"} ar + ${web2?.organic?.length ?? "x"} en results`;
   return hits;
 }
 async function tavily(q: string): Promise<Hit[]> {
@@ -106,7 +108,7 @@ async function brave(q: string): Promise<Hit[]> {
 }
 
 /** Search engines → Egyptian shop offers with a price (from the result, or read from the shop page itself). */
-async function viaSearch(product: string): Promise<WebOffer[]> {
+async function viaSearch(product: string, ref = 0): Promise<WebOffer[]> {
   const q = `${product} سعر مصر`;
   const hits = (await Promise.all([serper(q), tavily(q), brave(q)])).flat().filter((h) => h.url?.startsWith("https://"));
   const egypt = (u: string) => /\.eg$|\.eg\//.test(host(u) + "/") || /(amazon\.eg|noon\.com|jumia\.com\.eg|btech|raneen|2b\.com\.eg|elarabygroup|cairosales|dubaiphone|carrefouregypt|hyperone|select-?ap|tradeline|elnekhely)/i.test(u);
@@ -119,6 +121,7 @@ async function viaSearch(product: string): Promise<WebOffer[]> {
     let title = h.title ?? product, image = h.image ?? null;
     if (!(price > 0) && egypt(h.url)) { const p = await pagePrice(h.url).catch(() => null); if (p) { price = p.price; title = p.title || title; image = p.image ?? image; } }
     // Google Shopping results for Egypt are priced in EGP; the shop's name comes with them
+    if (ref > 0 && (price < ref * 0.35 || price > ref * 3)) return;   // an accessory, an instalment or another currency
     if (price > 0 && (h.shop || egypt(h.url) || /EGP|ج\.?\s?م|جنيه/.test(h.text))) out.push({ store: (h.source || host(h.url)).slice(0, 40), title: title.slice(0, 200), url: h.url, price, image_url: image });
   }));
   return out;
@@ -130,7 +133,7 @@ export async function webOffers(product: string, price: number): Promise<WebOffe
   const key = product.toLowerCase().trim().slice(0, 120);
   const c = cache.get(key);
   if (c && Date.now() - c.at < 6 * 3600_000) return c.v;
-  const [a, b, d] = await Promise.all([viaGemini(product, price).catch(() => []), viaCse(product).catch(() => []), viaSearch(product).catch(() => [])]);
+  const [a, b, d] = await Promise.all([viaGemini(product, price).catch(() => []), viaCse(product).catch(() => []), viaSearch(product, price).catch(() => [])]);
   const seen = new Set<string>();
   const v = [...d, ...a, ...b].filter((o) => !seen.has(o.url) && seen.add(o.url));
   cache.set(key, { at: Date.now(), v });
