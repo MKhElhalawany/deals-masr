@@ -283,6 +283,15 @@ fun SheinStoreScreen(onCart: () -> Unit, onCheckout: () -> Unit) {
     var generation by remember { mutableStateOf(0) }
     var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
 
+    // SHEIN's photo search opens the camera inside the page → Android camera permission, then let the page use it
+    var pendingPermission by remember { mutableStateOf<android.webkit.PermissionRequest?>(null) }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        pendingPermission?.let { r ->
+            if (ok) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny()
+            if (!ok) SheinWeb.log("camera_denied", "user declined camera")
+        }
+        pendingPermission = null
+    }
     // SHEIN asking for a photo (its own photo search) → the phone's photo picker
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         fileCallback?.onReceiveValue(uri?.let { arrayOf(it) }); fileCallback = null
@@ -321,6 +330,16 @@ fun SheinStoreScreen(onCart: () -> Unit, onCheckout: () -> Unit) {
                 override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                     fileCallback?.onReceiveValue(null); fileCallback = callback
                     chooser.launch("image/*"); return true
+                }
+                override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                    SheinWeb.log("permission", request.resources.joinToString() + " " + request.origin)
+                    val wantsCamera = request.resources.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)
+                    val host = request.origin.host ?: ""
+                    if (!wantsCamera || !host.endsWith("shein.com")) { request.deny(); return }
+                    if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        request.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                    } else { pendingPermission = request; cameraPermission.launch(android.Manifest.permission.CAMERA) }
                 }
                 override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
                     if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) SheinWeb.log("js_error", "${m.message()} @${m.sourceId().substringAfterLast('/')}:${m.lineNumber()}")
