@@ -14,8 +14,8 @@ android {
         applicationId = "com.dealsmasr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 29
-        versionName = "4.4.3"
+        versionCode = 30
+        versionName = "4.5.0"
         val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?).orEmpty()
         buildConfigField("String", "DEFAULT_API_URL", "\"$apiBaseUrl\"")
         // Supabase project URL + public anon/publishable key (not secret; data is protected by RLS).
@@ -93,6 +93,7 @@ dependencies {
     implementation(libs.firebase.messaging)
     implementation(libs.mlkit.translate)
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.browser)
     debugImplementation(libs.androidx.compose.ui.tooling)
     testImplementation(libs.junit)
 }

@@ -152,8 +152,16 @@ class MainActivity : ComponentActivity() {
             }
             return
         }
+        // product sent back from SHEIN (our button in the SHEIN browser, or "share" from SHEIN) → price it in our SHEIN screen
+        fun sheinProduct(url: String?) = url?.let { com.dealsmasr.app.core.SheinLink.firstUrl(it) }
+            ?.takeIf { com.dealsmasr.app.core.SheinLink.isSheinUrl(it) }
+        if (intent.action == com.dealsmasr.app.ui.shein.SheinTabs.ACTION_PRICE) {
+            sheinProduct(intent.dataString)?.let { external = ExternalNav(route = "shein?u=" + java.net.URLEncoder.encode(it, "UTF-8")) }
+            return
+        }
         if (intent.action == Intent.ACTION_SEND && intent.type == "text/plain") {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+            sheinProduct(text)?.let { external = ExternalNav(route = "shein?u=" + java.net.URLEncoder.encode(it, "UTF-8")); return }
             sharedText = text
             external = ExternalNav(sharedText = text)
             return

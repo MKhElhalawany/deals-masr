@@ -86,7 +86,7 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
 
     // open SHEIN quietly in the background shortly after start, so the SHEIN tab shows instantly
     val appCtx = androidx.compose.ui.platform.LocalContext.current
-    LaunchedEffect(Unit) { kotlinx.coroutines.delay(2500); runCatching { com.dealsmasr.app.ui.shein.SheinWeb.get(appCtx) } }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(1500); runCatching { com.dealsmasr.app.ui.shein.SheinTabs.warmUp(appCtx) } }
     LaunchedEffect(external) {
         when {
             external.sharedText != null -> nav.navigate("shein_cart") { launchSingleTop = true }
@@ -157,8 +157,10 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
             composable("search?q={q}", arguments = listOf(navArgument("q") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
                 SearchScreen(e.arguments?.getString("q"), onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") })
             }
-            composable("shein") {
-                com.dealsmasr.app.ui.shein.SheinStoreScreen(onCart = { nav.navigate("shein_cart") }, onCheckout = { nav.navigate("checkout") })
+            composable("shein?u={u}", arguments = listOf(navArgument("u") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
+                com.dealsmasr.app.ui.shein.SheinStoreScreen(
+                    initialUrl = e.arguments?.getString("u")?.let { java.net.URLDecoder.decode(it, "UTF-8") },
+                    onCart = { nav.navigate("shein_cart") }, onCheckout = { nav.navigate("checkout") })
             }
             composable("shein_cart") {
                 SheinScreen(sharedText, onSharedConsumed, onCheckout = { nav.navigate("checkout") }, onOrders = { nav.navigate("orders") })

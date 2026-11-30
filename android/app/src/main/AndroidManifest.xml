@@ -17,6 +17,13 @@
         </intent>
     </queries>
 
+    <!-- find the phone's browser for SHEIN (Chrome Custom Tabs) -->
+    <queries>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".DealsApp"
         android:allowBackup="false"

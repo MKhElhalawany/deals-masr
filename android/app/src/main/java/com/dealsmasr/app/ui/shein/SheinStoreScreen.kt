@@ -223,7 +223,7 @@ private const val GROUP_LINK = "https://chat.whatsapp.com/BgvVPa3GyLbI8yuVyonmlM
 internal object SheinWeb {
     private var view: WebView? = null
     private var ctxWrap: MutableContextWrapper? = null
-    var lastUrl: String = SHEIN_SA
+    var lastUrl: String = "about:blank"   // nothing loaded until needed (SHEIN browsing itself happens in Chrome)
     val logs = ArrayList<Pair<String, String>>()   // kind to message (sent to our server for fixing problems)
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -268,7 +268,7 @@ internal object SheinWeb {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SheinStoreScreen(onCart: () -> Unit, onCheckout: () -> Unit) {
+fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout: () -> Unit) {
     val c = appContainer()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -317,7 +317,7 @@ fun SheinStoreScreen(onCart: () -> Unit, onCheckout: () -> Unit) {
                         android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0))) else null
                 }
                 override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { loading = true }
-                override fun onPageFinished(view: WebView, url: String?) { loading = false; url?.let { SheinWeb.lastUrl = it } }
+                override fun onPageFinished(view: WebView, url: String?) { loading = false; url?.takeIf { it.startsWith("https") }?.let { SheinWeb.lastUrl = it } }
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
                     if (request.isForMainFrame) SheinWeb.log("load_error", "${error.errorCode} ${error.description} ${request.url}")
                 }
@@ -388,10 +388,26 @@ fun SheinStoreScreen(onCart: () -> Unit, onCheckout: () -> Unit) {
             delay(2000)
         }
     }
-    BackHandler(enabled = web.canGoBack()) { web.goBack() }
+    // SHEIN itself opens in the phone's Chrome (fast, photo search works); our in-app view only prices the product
+    val tabs = remember { SheinTabs.available(ctx) }
+    var inApp by rememberSaveable { mutableStateOf(initialUrl != null || !tabs) }
+    LaunchedEffect(initialUrl) {
+        if (initialUrl != null) { inApp = true; product = null; message = null; web.loadUrl(toSaudi(initialUrl), AR_HEADERS) }
+        else if (tabs && !SheinTabs.autoOpened) { SheinTabs.autoOpened = true; SheinTabs.open(ctx) }
+        else if (!tabs && (web.url.isNullOrBlank() || web.url == "about:blank")) web.loadUrl(SHEIN_SA, AR_HEADERS)
+    }
+    BackHandler(enabled = inApp && web.canGoBack()) { web.goBack() }
 
     Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+        if (!inApp) SheinLanding(onOpen = { SheinTabs.open(ctx) })
+        else Column(Modifier.fillMaxSize()) {
+            if (tabs) Surface(color = Color(0xFF1E1B4B)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("اختار المقاس/اللون هنا وهيظهرلك السعر بالجنيه", color = Color.White, style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.weight(1f))
+                    TextButton(onClick = { SheinTabs.open(ctx, SheinWeb.lastUrl.takeIf { it.startsWith("https") } ?: SheinTabs.HOME) }) { Text("رجوع لشي إن", color = Gold) }
+                }
+            }
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             otherCurrency?.let { country ->
                 Surface(color = MaterialTheme.colorScheme.errorContainer) {
@@ -477,6 +493,31 @@ fun SheinStoreScreen(onCart: () -> Unit, onCheckout: () -> Unit) {
                     howTo = false
                 }) { Text(if (link.isBlank()) "تمام" else "افتح اللينك") }
             })
+    }
+}
+
+@Composable
+private fun SheinLanding(onOpen: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF1E1B4B), Color(0xFF3B2FC9), Color(0xFF0B0B1A))))
+        .padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Text("SHEIN السعودية × عروض مصر", color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.height(6.dp))
+        Text("منتجات شي إن لحد باب بيتك · 0 جمارك · 0 مخاطرة · الدفع عند الاستلام", color = Color.White,
+            style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(22.dp))
+        listOf("🔎  دوّر في شي إن بالاسم أو بالكاميرا 📷 زي ما بتعمل بالظبط",
+            "👆  افتح المنتج اللي عاجبك",
+            "🛍️  دوس زرار «اطلب بالجنيه» اللي فوق في شريط شي إن",
+            "✅  اختار المقاس واللون، يظهرلك السعر لحد البيت، واطلب").forEach {
+            Surface(color = Color.White.copy(alpha = 0.10f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(it, color = Color.White, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(12.dp))
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        Button(onClick = onOpen, modifier = Modifier.fillMaxWidth().height(58.dp), shape = RoundedCornerShape(18.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color(0xFF1E1B4B))) {
+            Text("افتح شي إن السعودية 🛍️", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
+        }
     }
 }
 
