@@ -98,7 +98,7 @@ fun OrdersScreen(onOrder: (String) -> Unit) {
     val now = rememberNow()
     LaunchedEffect(Unit) { runCatching { c.shein.syncOrders() } }
 
-    Scaffold(topBar = { TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text("طلباتي") }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0), title = { Text("طلباتي") }) }) { pad ->
         PullToRefreshBox(isRefreshing = syncing, onRefresh = {
             scope.launch { syncing = true; runCatching { c.shein.syncOrders() }; syncing = false }
         }, modifier = Modifier.padding(pad).fillMaxSize()) {
@@ -164,7 +164,7 @@ fun OrderDetailScreen(id: String, onBack: () -> Unit) {
     LaunchedEffect(id) { runCatching { c.shein.syncOrders() } }
 
     Scaffold(topBar = {
-        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text("طلب #$id") },
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0), title = { Text("طلب #$id") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
     }) { pad ->
         val o = order ?: return@Scaffold

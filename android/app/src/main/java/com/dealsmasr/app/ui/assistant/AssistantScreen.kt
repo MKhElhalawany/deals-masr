@@ -89,11 +89,11 @@ fun AssistantScreen(onProduct: (String) -> Unit, onShein: (String) -> Unit = {})
         }
     }
 
-    Scaffold(topBar = { TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text("المساعد الذكي ✨", fontWeight = FontWeight.Bold) }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0), title = { Text("المساعد الذكي ✨", fontWeight = FontWeight.Bold) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(msgs) { m -> Bubble(m, onProduct) }
+                items(msgs) { m -> Bubble(m, onProduct, onShein) }
                 if (busy) item { Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)); Text("بيفكر…")
                 } }
@@ -116,7 +116,7 @@ fun AssistantScreen(onProduct: (String) -> Unit, onShein: (String) -> Unit = {})
 }
 
 @Composable
-private fun Bubble(m: Msg, onProduct: (String) -> Unit) {
+private fun Bubble(m: Msg, onProduct: (String) -> Unit, onShein: (String) -> Unit = {}) {
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (m.mine) Alignment.Start else Alignment.End) {
         Surface(
             color = if (m.mine) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,

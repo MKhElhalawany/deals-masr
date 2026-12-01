@@ -388,7 +388,7 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
     val activeFilters = stores.size + (if (style != null) 1 else 0)
 
     Scaffold(topBar = {
-        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = {
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0), title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.layout.Box(Modifier.size(32.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(CATEGORY_ICONS[main] ?: Icons.Outlined.LocalOffer, null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -563,7 +563,7 @@ fun CrazyDealsScreen(initialFilter: Int = 0, onBack: () -> Unit) {
     }
     LaunchedEffect(k) { load() }
     Scaffold(topBar = {
-        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text(if (filter == 0) "🔥 عروض مطرقعة" else CRAZY_FILTERS[filter].first) },
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0), title = { Text(if (filter == 0) "🔥 عروض مطرقعة" else CRAZY_FILTERS[filter].first) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
             actions = {
                 IconButton(onClick = { grid = !grid }) {

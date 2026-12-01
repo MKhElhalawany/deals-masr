@@ -211,7 +211,7 @@ fun FavoritesScreen(onBack: () -> Unit, onProduct: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val favs by c.deals.favorites.collectAsStateWithLifecycle(emptyList())
     Scaffold(topBar = {
-        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text("المفضلة") },
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0), title = { Text("المفضلة") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
     }) { pad ->
         if (favs.isEmpty()) {
