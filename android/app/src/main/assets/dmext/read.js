@@ -1,6 +1,6 @@
 // Reads SHEIN's page for عروض مصر (never changes it). Shared by both in-app browsers.
 // __dmRead(): product / price / chosen options as JSON text.  __dmPick(): presses SHEIN's «انقر للشراء» or shows the sizes.
-function __dmRead(){
+function __dmRead0(){
 return (function(){
   var D=document;
   if(!window.__dmL&&window.DMCAM){window.__dmL=1;D.addEventListener('click',function(e){var t=e.target;
@@ -68,4 +68,23 @@ return (function(){var c=Array.prototype.filter.call(document.querySelectorAll('
  var b=c.find(function(e){return e.tagName==='BUTTON'})||c[c.length-1];if(b){b.click();return 'ctb';}
  var s=document.querySelector('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"],[class*="sale-attr"],[class*="product-intro__size"],[class*="size-item"]');
  if(s){s.scrollIntoView({block:'center',behavior:'smooth'});return 'scroll';}return 'none';})();
+}
+
+// + answers SHEIN's cookie notice once with «رفض الكل» (only the cookies the site needs — the privacy-safe choice)
+// + tells the app when SHEIN shows its "are you human" check, so the app can explain it (the customer answers it)
+function __dmRead(){
+  var D=document, cap=false;
+  try{
+    if(!window.__dmCk){
+      var b=Array.prototype.find.call(D.querySelectorAll('button,[role="button"],a'),function(e){
+        return /^(رفض الكل|Reject All)$/i.test((e.textContent||'').trim())&&e.getBoundingClientRect().width>0;});
+      if(b){var x=b;for(var i=0;i<6&&x;i++,x=x.parentElement){if(/ملفات تعريف الارتباط|cookie/i.test(x.textContent||'')){window.__dmCk=1;b.click();break;}}}
+    }
+    var c=D.querySelector('iframe[src*="captcha"],[class*="captcha"],[id*="captcha"],[class*="geetest"],[class*="verify-slider"]');
+    if(c&&c.getBoundingClientRect().width>0)cap=true;
+    if(!cap)cap=Array.prototype.some.call(D.querySelectorAll('[role="dialog"],[class*="dialog"],[class*="modal"],[class*="popup"]'),function(e){
+      var t=e.textContent||'';return t.length<2000&&/أنا إنسان|التحقق من أنك إنسان|I.?m (a )?human|verify you are human/i.test(t)&&e.getBoundingClientRect().width>0;});
+  }catch(e){}
+  var j={};try{j=JSON.parse(__dmRead0());}catch(e){}
+  j.cap=cap;return JSON.stringify(j);
 }

@@ -149,7 +149,11 @@ internal object GeckoShop : ShopEngine {
     private fun runtime(ctx: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(ctx.applicationContext,
         GeckoRuntimeSettings.Builder()
             .locales(arrayOf("ar-SA", "ar", "en-US"))
-            .contentBlocking(ContentBlocking.Settings.Builder().antiTracking(ContentBlocking.AntiTracking.DEFAULT).build())
+            .contentBlocking(ContentBlocking.Settings.Builder()
+                // ads + analytics only: blocking more (fingerprinting / social) made SHEIN ask "are you human" more often
+                .antiTracking(ContentBlocking.AntiTracking.AD or ContentBlocking.AntiTracking.ANALYTIC)
+                .cookieBannerHandlingMode(ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT)
+                .build())
             .consoleOutput(false)
             .aboutConfigEnabled(false)
             .build()).also { rt ->

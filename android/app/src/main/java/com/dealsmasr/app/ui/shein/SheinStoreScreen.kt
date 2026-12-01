@@ -331,6 +331,8 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     var product by remember { mutableStateOf<PageProduct?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var otherCurrency by remember { mutableStateOf<String?>(null) }
+    var captcha by remember { mutableStateOf(false) }
+    val sheinApp = remember { runCatching { ctx.packageManager.getPackageInfo("com.zzkko", 0); true }.getOrDefault(false) }
     var busy by remember { mutableStateOf(false) }
     var generation by remember { mutableIntStateOf(0) }
     var canBack by remember { mutableStateOf(false) }
@@ -427,6 +429,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             engine.read { r ->
                 val o = r?.let { runCatching { c.api.json.parseToJsonElement(it).jsonObject }.getOrNull() }
                 val p = o?.let { parse(it) }
+                captcha = o?.get("cap")?.jsonPrimitive?.contentOrNull == "true"
                 // a results page that stays empty (white) → log it and reload it once
                 val lu = o?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
                 if (o?.get("page")?.jsonPrimitive?.contentOrNull == "list" && (lu.contains("pdsearch") || lu.contains("imgsearch") || lu.contains("picsearch")) && !loading) {
@@ -508,6 +511,14 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                                 leadingIcon = { Icon(Icons.Outlined.Groups, null, tint = Color(0xFF128C7E)) })
                             DropdownMenuItem({ Text("الصق لينك منتج / باج") }, { menu = false; pasteLink() },
                                 leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) })
+                            if (sheinApp) DropdownMenuItem({ Text("افتح في تطبيق شي إن بتاعك") }, {
+                                menu = false
+                                runCatching {
+                                    ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                        Uri.parse(product?.url ?: SheinWeb.lastUrl)).setPackage("com.zzkko"))
+                                }.onFailure { runCatching { ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage("com.zzkko")) } }
+                                message = "في تطبيق شي إن: افتح المنتج ← مشاركة ← «عروض مصر»، وهنحسبلك السعر بالمصري هنا"
+                            }, leadingIcon = { Icon(Icons.Outlined.ShoppingCart, null) })
                             DropdownMenuItem({ Text("دوّر بمنتجات شبه الصورة") }, { menu = false; photoSheet = true },
                                 leadingIcon = { Icon(Icons.Outlined.Image, null) })
                             DropdownMenuItem({ Text("إزاي أطلب؟") }, { menu = false; landing = true },
@@ -521,6 +532,11 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             if (loading || photoBusy) {
                 if (progress in 1..99 && !photoBusy) LinearProgressIndicator({ progress / 100f }, Modifier.fillMaxWidth().height(3.dp), color = Gold)
                 else LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), color = Gold)
+            }
+            if (captcha) Surface(color = Color(0xFFE8F0FE)) {
+                Text("🔒 شي إن بتتأكد إنك مش روبوت — علّم على «أنا إنسان» مرة واحدة بس وكمّل تسوّق عادي.",
+                    style = MaterialTheme.typography.bodyMedium, color = Color(0xFF1A3A7A), fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp))
             }
             otherCurrency?.let { country ->
                 Surface(color = MaterialTheme.colorScheme.errorContainer) {

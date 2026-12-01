@@ -11,6 +11,7 @@
     <queries>
         <package android:name="com.whatsapp" />
         <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.zzkko" />   <!-- the SHEIN app, if the customer has it -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" />
