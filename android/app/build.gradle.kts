@@ -86,7 +86,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.okhttp)
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:+")   // SHEIN tab engine (latest stable; 64-bit ARM phones)
+    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:[136.0,141.0)")   // SHEIN tab engine (stable line that builds with compileSdk 35; 64-bit ARM phones)
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coil.compose)
