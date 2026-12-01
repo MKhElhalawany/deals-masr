@@ -1,5 +1,6 @@
 package com.dealsmasr.app.ui.browse
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.outlined.Tune
@@ -359,7 +360,7 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
     var style by rememberSaveable(category) { mutableStateOf<String?>(null) }
     var type by rememberSaveable(cat) { mutableStateOf<String?>(null) }
     var filters by remember { mutableStateOf(false) }
-    var railOpen by remember { mutableStateOf(false) }
+    val hide = com.dealsmasr.app.ui.components.rememberHideOnScroll()
     val styles = STYLE_FILTERS[main].orEmpty()
     val types = TYPE_FILTERS[cat].orEmpty()
     // a chosen type and style both narrow the list: one keyword group each
@@ -404,7 +405,9 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
             }
         })
     }) { pad ->
-        Column(Modifier.padding(pad)) {
+        Column(Modifier.padding(pad).nestedScroll(hide.connection)) {
+          androidx.compose.animation.AnimatedVisibility(hide.visible) {
+          Column {
             // other departments, one tap away
             androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CATEGORY_MENU.size) { i ->
@@ -437,9 +440,11 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                         leadingIcon = { Text(SUB_EMOJI[x] ?: "") }, label = { Text(x) })
                 }
             }
+          }
+          }
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
-                    if (types.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    if (types.isNotEmpty() && hide.visible) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(types.size) { i ->
                             val t = types[i].first

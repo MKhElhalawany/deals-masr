@@ -1,5 +1,6 @@
 package com.dealsmasr.app.ui.deals
 
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,12 +67,14 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
     var sortMenu by remember { mutableStateOf(false) }
 
     var cat by rememberSaveable { mutableStateOf<String?>(null) }
-    val shown = remember(s.deals, tier, sort, stores, s.tiers, cat) {
+    var sub by rememberSaveable(cat) { mutableStateOf<String?>(null) }
+    val hide = com.dealsmasr.app.ui.components.rememberHideOnScroll()
+    val shown = remember(s.deals, tier, sort, stores, s.tiers, cat, sub) {
         val range = tier?.let { DealMath.tierRange(it, s.tiers) }
         DealMath.sort(
             s.deals.filter { d ->
                 (stores.isEmpty() || d.marketplace in stores) &&
-                    (cat == null || d.category?.startsWith("$cat/") == true) &&
+                    (cat == null || d.category?.startsWith("$cat/") == true) && (sub == null || d.category == "$cat/$sub") &&
                     (range == null || (d.discountPct >= range.first && (range.second == null || d.discountPct < range.second!!)))
             },
             sort,
@@ -97,7 +100,9 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
             },
         )
     }) { pad ->
-        Column(Modifier.padding(pad)) {
+        Column(Modifier.padding(pad).nestedScroll(hide.connection)) {
+          androidx.compose.animation.AnimatedVisibility(hide.visible) {
+          Column {
             val idx = tabs.indexOf(tier).coerceAtLeast(0)
             ScrollableTabRow(selectedTabIndex = idx, edgePadding = 12.dp) {
                 tabs.forEach { key ->
@@ -109,6 +114,16 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                 }
             }
             com.dealsmasr.app.ui.browse.CategoryChips(com.dealsmasr.app.ui.browse.CATEGORY_MENU.map { it.first }, cat, { cat = it }, "كل الأقسام")
+            // inside a department: its sections (رجالي / حريمي / أطفال… — موبايلات / لابتوب…) like the home screen
+            cat?.let { c -> com.dealsmasr.app.ui.browse.CATEGORY_MENU.firstOrNull { it.first == c }?.second }?.let { subs ->
+                LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { FilterChip(selected = sub == null, onClick = { sub = null }, label = { Text("كل $cat") }) }
+                    items(subs) { x ->
+                        FilterChip(selected = sub == x, onClick = { sub = if (sub == x) null else x },
+                            leadingIcon = { Text(com.dealsmasr.app.ui.browse.SUB_EMOJI[x] ?: "") }, label = { Text(x) })
+                    }
+                }
+            }
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     androidx.compose.material3.AssistChip(onClick = onCrazy, label = { Text("🔥 عروض مطرقعة", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
@@ -121,6 +136,8 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                         label = { Text(name) })
                 }
             }
+          }
+          }
             PullToRefreshBox(isRefreshing = s.loading, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 when {
                     s.deals.isEmpty() && s.error != null -> ErrorState(s.error!!, { vm.refresh() })
@@ -129,9 +146,9 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                         "جرّب قسم أو متجر تاني")
                     else -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(160.dp),
-                        contentPadding = PaddingValues(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             Text("${shown.size} عرض · ${sort.labelAr}", style = MaterialTheme.typography.labelMedium,

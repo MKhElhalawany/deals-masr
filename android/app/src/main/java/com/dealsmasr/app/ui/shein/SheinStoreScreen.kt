@@ -135,7 +135,7 @@ internal fun toSaudi(url: String): String = runCatching {
 
 private data class PageProduct(val gid: String, val url: String, val title: String, val image: String?, val retailSar: Double?,
     val currencyOk: Boolean, val size: String, val color: String, val needSize: Boolean, val clickToBuy: Boolean = false,
-    val drawer: Boolean = false, val qty: Int = 1, val bag: Boolean = false, val missing: List<String> = emptyList())
+    val drawer: Boolean = false, val qty: Int = 1, val bag: Boolean = false, val missing: List<String> = emptyList(), val hasOpts: Boolean = false)
 
 private fun parse(o: JsonObject): PageProduct? {
     if (o["page"]?.jsonPrimitive?.contentOrNull != "product") return null
@@ -143,7 +143,7 @@ private fun parse(o: JsonObject): PageProduct? {
     return PageProduct(s("gid"), s("url"), s("title"), s("image").ifBlank { null }?.let { if (it.startsWith("//")) "https:$it" else it },
         o["retail"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 }, s("egp") != "true", s("size"), s("color"), s("needSize") == "true",
         s("ctb") == "true", s("drawer") == "true", (o["qty"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 20), s("bag") == "true",
-        (o["missing"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull })
+        (o["missing"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull }, s("hasOpts") == "true")
 }
 
 /** ad / analytics hosts that only slow SHEIN down on a phone (blocked inside our browser) */
@@ -343,6 +343,8 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     var photoBusy by remember { mutableStateOf(false) }
     var pickPopup by remember { mutableStateOf<PageProduct?>(null) }
     var showPrice by remember { mutableStateOf(false) }
+    var confirmAdd by remember { mutableStateOf<PageProduct?>(null) }   // "is this what you chose?" before the cart
+    var added by remember { mutableStateOf(false) }
     var qtyFor by remember { mutableStateOf("" to 1) }   // quantity the customer set in our panel (per product)
     var fileAnswer by remember { mutableStateOf<((Array<Uri>?) -> Unit)?>(null) }
     val bump = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -618,20 +620,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                                 Text("+ ${Money.egp(cfg.deliveryFeeEgp)} شحن ثابت للطلب كله", style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                            Button(onClick = {
-                                busy = true
-                                scope.launch {
-                                    val r = c.shein.addFromBrowser(p.url, if (p.bag) "باج شي إن كاملة" else p.title, p.image, unit!!,
-                                        if (p.bag) "" else p.size, if (p.bag) "" else p.color, qty)
-                                    busy = false
-                                    if (r is AddResult.Error) message = r.message else {
-                                        showPrice = false
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        launch { bump.animateTo(1.6f, androidx.compose.animation.core.tween(160)); bump.animateTo(1f, androidx.compose.animation.core.spring(0.3f)) }
-                                        if (snack.showSnackbar("اتضاف للسلة 🛒", "روح للسلة", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed) onCart()
-                                    }
-                                }
-                            }, enabled = !busy, modifier = Modifier.height(54.dp), shape = RoundedCornerShape(16.dp),
+                            Button(onClick = { confirmAdd = p                            }, enabled = !busy, modifier = Modifier.height(54.dp), shape = RoundedCornerShape(16.dp),
                                 colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = INDIGO)) {
                                 Text(if (busy) "لحظة…" else "أضف للسلة 🛒", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
                             }
@@ -650,6 +639,69 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                 onWhatsApp = { openUrl(ctx, "https://wa.me/${settings?.whatsappNumber ?: "201050038728"}") },
                 onGroup = { openUrl(ctx, GROUP_LINK) })
         }
+    }
+
+    confirmAdd?.let { p ->
+        val unit = p.retailSar ?: 0.0
+        val qty0 = if (p.bag) 1 else if (qtyFor.first == p.url) qtyFor.second else p.qty
+        var size by remember(p.url) { mutableStateOf(p.size) }
+        var kind by remember(p.url) { mutableStateOf(p.color) }
+        var qty by remember(p.url) { mutableIntStateOf(qty0) }
+        var noSize by remember(p.url) { mutableStateOf(p.bag || !p.hasOpts && p.size.isBlank()) }
+        val total = SheinPricing.line(BigDecimal(unit.toString()), qty, cfg).lineTotalEgp
+        val ok = p.bag || size.isNotBlank() || noSize
+        AlertDialog(onDismissRequest = { confirmAdd = null },
+            title = { Text("اتأكد من اختيارك 👇", fontWeight = FontWeight.Black) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (p.bag) "باج شي إن كاملة" else p.title, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                    if (!p.bag) {
+                        androidx.compose.material3.OutlinedTextField(size, { size = it }, Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("المقاس") }, enabled = !noSize, isError = !ok,
+                            supportingText = { if (!ok) Text("اختار المقاس من صفحة شي إن أو اكتبه هنا") })
+                        androidx.compose.material3.OutlinedTextField(kind, { kind = it }, Modifier.fillMaxWidth(), singleLine = true,
+                            label = { Text("اللون / النوع (لو فيه)") })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(noSize, { noSize = it })
+                            Text("المنتج ده مالوش مقاس (إكسسوار، جهاز…)", style = MaterialTheme.typography.bodySmall)
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("العدد", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            QtyButton("−", qty > 1) { qty-- }
+                            Text("$qty", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 14.dp))
+                            QtyButton("+", qty < 20) { qty++ }
+                        }
+                    }
+                    Text("🇪🇬 ${Money.egp(total)} لحد باب بيتك" + (if (qty > 1) " ($qty قطع)" else ""), fontWeight = FontWeight.Black,
+                        color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                    Text("السعر محسوب على الاختيار اللي ظاهر في صفحة شي إن دلوقتي. لو غيّرت المقاس أو النوع هناك، اقفل واعرض السعر تاني.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            },
+            confirmButton = {
+                Button(enabled = ok && unit > 0 && !busy, onClick = {
+                    busy = true
+                    scope.launch {
+                        val r = c.shein.addFromBrowser(p.url, if (p.bag) "باج شي إن كاملة" else p.title, p.image, unit,
+                            if (p.bag || noSize) "" else size.trim(), if (p.bag) "" else kind.trim(), qty)
+                        busy = false; confirmAdd = null
+                        if (r is AddResult.Error) message = r.message else {
+                            showPrice = false; added = true
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            launch { bump.animateTo(1.6f, androidx.compose.animation.core.tween(160)); bump.animateTo(1f, androidx.compose.animation.core.spring(0.3f)) }
+                        }
+                    }
+                }, shape = RoundedCornerShape(14.dp)) { Text("✅ أيوه، أضف للسلة") }
+            },
+            dismissButton = { TextButton(onClick = { confirmAdd = null }) { Text("هختار تاني") } })
+    }
+    if (added) {
+        AlertDialog(onDismissRequest = { added = false },
+            icon = { Text("🛒", style = MaterialTheme.typography.headlineMedium) },
+            title = { Text("اتضاف للسلة ✅", fontWeight = FontWeight.Black) },
+            text = { Text("فيها ${cart.size} منتج دلوقتي. روح للسلة عشان تكمّل بياناتك وتأكّد الطلب، أو كمّل تسوّق.") },
+            confirmButton = { Button(onClick = { added = false; onCart() }, shape = RoundedCornerShape(14.dp)) { Text("روح للسلة وأكّد الطلب") } },
+            dismissButton = { TextButton(onClick = { added = false }) { Text("كمّل تسوّق") } })
     }
 
     // "pick first" popup

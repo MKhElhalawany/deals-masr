@@ -42,6 +42,7 @@ import androidx.compose.material3.Surface
 import com.dealsmasr.app.ui.i18n.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -266,3 +267,21 @@ fun SearchPill(value: String, onValueChange: (String) -> Unit, placeholder: Stri
         }
     }
 }
+
+/**
+ * Filter / category rows that get out of the way: hidden while scrolling down the products, back as soon as the
+ * customer scrolls up. Attach [connection] with Modifier.nestedScroll on the screen and show the rows when [visible].
+ */
+class HideOnScroll {
+    var visible by androidx.compose.runtime.mutableStateOf(true)
+    val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPreScroll(available: androidx.compose.ui.geometry.Offset,
+                                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+            if (available.y < -6f) visible = false else if (available.y > 6f) visible = true
+            return androidx.compose.ui.geometry.Offset.Zero
+        }
+    }
+}
+
+@androidx.compose.runtime.Composable
+fun rememberHideOnScroll(): HideOnScroll = androidx.compose.runtime.remember { HideOnScroll() }

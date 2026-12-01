@@ -64,12 +64,13 @@ return (function(){
   if(qi){var qv=parseInt(n(qi.value),10);if(qv>0&&qv<100)q=qv;}
   else{var qe=Array.prototype.find.call(R.querySelectorAll('[class*="quantity"],[class*="Quantity"],[class*="qty"],[class*="stepper"],[class*="count-num"]'),function(e){return /^\s*[\d٠-٩]{1,2}\s*$/.test(e.textContent)});
     if(qe){var qv2=parseInt(n(qe.textContent),10);if(qv2>0&&qv2<100)q=qv2;}}
-  var need=mustPick||(!!sizeBox&&!size)||startsFrom;
+  // options are on the page but nothing chosen yet (also when SHEIN's classes didn't tell us which one is selected)
+  var need=mustPick||(!!sizeBox&&!size)||startsFrom||(opts.length>0&&!size&&!color);
   window.__dmReady=!need&&!!retail;
   var t=(root&&((root.querySelector('[class*="name"],[class*="title"]')||{}).textContent))||(D.querySelector('h1')||{}).textContent||(D.querySelector('meta[property="og:title"]')||{}).content||'';
   var img=(root&&((root.querySelector('img')||{}).src))||(D.querySelector('meta[property="og:image"]')||{}).content||'';
   return JSON.stringify({page:'product',cur:String(cur).slice(0,30),gid:gid,url:href.split('#')[0],title:String(t).trim().slice(0,200),image:img,retail:retail,egp:egp,
-    size:size,color:color,needSize:need,ctb:ctb,drawer:!!root,qty:q,missing:missing});
+    size:size,color:color,needSize:need,ctb:ctb,drawer:!!root,qty:q,missing:missing,hasOpts:(opts.length>0||!!sizeBox)});
 })();
 }
 function __dmPick(){

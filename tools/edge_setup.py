@@ -40,7 +40,7 @@ def q(s: str) -> str:
 def telegram_owner_chat(ref: str) -> str:
     """The owner's Telegram chat with the orders bot. Given as TELEGRAM_OWNER_CHAT, or found once from the bot's
     messages (the owner sends /start to the new bot) and kept in Vault, because Telegram forgets messages after a day."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "TELEGRAM_DEALS_BOT_TOKEN", "").strip()
     if not token:
         print("TELEGRAM_BOT_TOKEN: not set (orders bot off)")
         return ""
@@ -205,6 +205,7 @@ create trigger call_scan after insert or update of status on public.orders for e
         S.sql(ref, f"select cron.schedule('{name}', '{when}', $c$select app_private.call_scan('{{\"job\":\"telegram\",\"channel\":\"{ch}\"}}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('categorize-deals', '*/5 * * * *', $c$select public.categorize_by_keywords(5000)$c$)")
     S.sql(ref, "select cron.schedule('compact-price-history', '17 1 * * *', $c$select public.compact_price_history(90)$c$)")
+    S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear
     try:
@@ -290,6 +291,23 @@ create trigger call_scan after insert or update of status on public.orders for e
             OUT.append(f"- {str(when)[11:19]} UTC — {msg}")
     except Exception as e:
         OUT.append(f"\n(قياس قاعدة البيانات فشل: {e})")
+    # public deals bot: register its webhook (Telegram → our scan function, with a secret header)
+    dtok = os.environ.get("TELEGRAM_DEALS_BOT_TOKEN", "").strip()
+    if dtok:
+        print(f"::add-mask::{dtok}", flush=True)
+        try:
+            sec = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "tg_hook_secret"}, timeout=60).json()["secret"]
+            print(f"::add-mask::{sec}", flush=True)
+            hook = httpx.post(f"https://api.telegram.org/bot{dtok}/setWebhook", timeout=30, json={
+                "url": f"{url}/functions/v1/scan?job=tgbot", "secret_token": sec, "allowed_updates": ["message"]}).json()
+            httpx.post(f"https://api.telegram.org/bot{dtok}/setMyCommands", timeout=30, json={"commands": [
+                {"command": "deals", "description": "أحسن عروض آخر 24 ساعة"}, {"command": "stop", "description": "إيقاف الرسايل اليومية"}]})
+            subs = (S.sql(ref, "select count(*) filter (where active) as n from public.tg_subscribers") or [{}])[0].get("n")
+            print(f"Deals bot: webhook {'✓' if hook.get('ok') else hook.get('description')} · subscribers: {subs}")
+        except Exception as e:
+            print("Deals bot setup failed:", str(e)[:200])
+    else:
+        print("TELEGRAM_DEALS_BOT_TOKEN: not set (public deals bot off)")
     for job in ({"job": "audit", "n": 5}, {"job": "compare", "q": "philips air fryer"},
                 {"job": "webcheck", "q": "Samsung 50 inch Crystal UHD U8000H", "price": 18499}):   # health of the AI audit + live compare
         try:

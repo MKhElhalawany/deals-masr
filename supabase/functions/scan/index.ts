@@ -1,6 +1,7 @@
 // 24/7 deal scanner on Supabase Edge Functions (free plan, no VM, no phone involved).
 // Called only by the database: pg_cron every 30 s per store, plus triggers for searches / SHEIN quotes / orders.
 // If the optional VM worker (server/worker) is alive, this function steps aside to avoid double work.
+import { dealsBotDigest, dealsBotToken, dealsBotUpdate } from "./dealsbot.ts";
 import { amazonCandidates, Blocked, generic, lastNoDeal, parseAmazonProduct, parseTownTeamJson, STORES, townTeamJsonUrl } from "./parsers.ts";
 const checkedAsins = new Map<string, number>();   // product pages already checked (per isolate), avoid re-fetching
 import { dealPushes, pushEnabled, toTokens } from "./push.ts";
@@ -482,12 +483,23 @@ async function decide(u: URL): Promise<Response> {
 
 Deno.serve(async (req) => {
   { const u = new URL(req.url); if (req.method === "GET" && u.searchParams.get("job") === "decide") return await decide(u); }
+  // public deals bot (Telegram webhook): Telegram sends our secret in a header we set when registering the webhook
+  { const u = new URL(req.url);
+    if (req.method === "POST" && u.searchParams.get("job") === "tgbot") {
+      if (!CRON_SECRET || !dealsBotToken() || !sameSecret(req.headers.get("x-telegram-bot-api-secret-token") ?? "", await decideToken("tgbot", "hook")))
+        return new Response("forbidden", { status: 403 });
+      const upd = await req.json().catch(() => null);
+      try { await dealsBotUpdate(upd, rest); } catch (e) { console.error("dealsbot", e); }
+      return Response.json({ ok: true });
+    } }
   if (!CRON_SECRET || !sameSecret(req.headers.get("x-cron-secret") ?? "", CRON_SECRET)) return new Response("forbidden", { status: 403 });
   const body = await req.json().catch(() => ({}));
   try {
     let out: unknown;
     if (body.job === "order") out = await runOrder(String(body.id));
     else if (body.job === "probe") out = await probe(String(body.url));
+    else if (body.job === "tg_digest") out = await dealsBotDigest(rest);
+    else if (body.job === "tg_hook_secret") out = { secret: await decideToken("tgbot", "hook") };   // for registering the webhook (CI, masked)
     else if (body.job === "telegram") out = await runTelegram(String(body.channel ?? "deals_me"));
     else if (body.job === "webcheck") out = { offers: await webOffers(String(body.q ?? ""), Number(body.price) || 0), raw: WS.lastRaw, aiErrors };
     else if (body.job === "compare") out = await runCompare(String(body.q ?? "").slice(0, 120));

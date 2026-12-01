@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dealsmasr.app.core.SheinPricingConfig
+import com.dealsmasr.app.data.local.displayTitle
 import com.dealsmasr.app.ui.appContainer
 import com.dealsmasr.app.ui.components.userMessage
 import com.dealsmasr.app.core.Money
@@ -47,13 +48,20 @@ private val EG_PHONE = Regex("""^(\+?20|0)?1[0125]\d{8}$""")
 @Composable
 fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
     val c = appContainer()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val cart by c.shein.cart.collectAsStateWithLifecycle(emptyList())
     val settings by c.settings.settings.collectAsStateWithLifecycle(null)
     var name by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
     var phone2 by remember { mutableStateOf("") }
-    var address by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }   // detailed address (street + landmark)
+    val prefs = remember { ctx.getSharedPreferences("checkout_address", android.content.Context.MODE_PRIVATE) }
+    var gov by remember { mutableStateOf(prefs.getString("gov", "").orEmpty()) }
+    var city by remember { mutableStateOf(prefs.getString("city", "").orEmpty()) }
+    var district by remember { mutableStateOf(prefs.getString("district", "").orEmpty()) }
+    var building by remember { mutableStateOf(prefs.getString("building", "").orEmpty()) }
+    var flat by remember { mutableStateOf(prefs.getString("flat", "").orEmpty()) }
     var proof by remember { mutableStateOf<android.net.Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -63,7 +71,7 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
         androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { if (it != null) proof = it }
 
     LaunchedEffect(settings != null) {
-        settings?.let { if (name.isEmpty()) { name = it.customerName; phone = it.customerPhone; address = it.customerAddress } }
+        settings?.let { if (name.isEmpty()) { name = it.customerName; phone = it.customerPhone; address = prefs.getString("detail", null) ?: it.customerAddress } }
     }
     LaunchedEffect(Unit) {
         runCatching { c.supabase.select("app_config", "select=value&key=eq.deposit_info") }.getOrNull()
@@ -74,6 +82,8 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
     val b = c.shein.breakdown(cart, cfg)
     val phoneOk = EG_PHONE.matches(phone.replace(" ", ""))
     val phone2Ok = phone2.isBlank() || EG_PHONE.matches(phone2.replace(" ", ""))
+    val fullAddress = listOfNotNull(gov.ifBlank { null }, city.ifBlank { null }, district.ifBlank { null },
+        building.ifBlank { null }?.let { "مبنى $it" }, flat.ifBlank { null }?.let { "شقة $it" }, address.trim().ifBlank { null }).joinToString("، ")
     val deposit = b?.totalEgp?.divide(java.math.BigDecimal(2), 0, java.math.RoundingMode.UP)
 
     suspend fun sendProof(id: String): Boolean {
@@ -89,6 +99,13 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
             Card(shape = RoundedCornerShape(18.dp)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("🛍️ ${cart.size} منتج في الباج", style = MaterialTheme.typography.titleMedium)
+                    // what exactly will be ordered (size / type / quantity the customer chose)
+                    cart.forEach { it ->
+                        Text("• ${it.displayTitle().take(60)}", style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        Text(listOfNotNull(it.size.ifBlank { null }?.let { s -> "المقاس: $s" }, it.color.ifBlank { null }?.let { s -> "النوع/اللون: $s" },
+                            "العدد: ${it.quantity}").joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(start = 10.dp))
+                    }
                     if (b != null) BreakdownRows(b.sarTotal, b.convertedEgp, b.extraEgp, b.subtotalEgp, b.deliveryFeeEgp, b.totalEgp, cfg)
                     else Text("السلة غير جاهزة", color = MaterialTheme.colorScheme.error)
                     Text("🚚 الاستلام خلال 25–${settings?.countdownDays ?: 35} يوم من تأكيد الطلب", style = MaterialTheme.typography.bodySmall)
@@ -101,7 +118,15 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
             OutlinedTextField(phone2, { phone2 = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' } }, Modifier.fillMaxWidth(),
                 label = { Text("رقم موبايل تاني (اختياري)") }, singleLine = true, isError = !phone2Ok,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone))
-            OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("العنوان بالتفصيل (المحافظة، المنطقة، الشارع)") }, minLines = 2)
+            PlacePicker("المحافظة", gov, com.dealsmasr.app.core.EgyptPlaces.GOVERNORATES.map { it.first }) { gov = it; city = "" }
+            PlacePicker("المدينة", city, com.dealsmasr.app.core.EgyptPlaces.cities(gov), enabled = gov.isNotBlank()) { city = it }
+            OutlinedTextField(district, { district = it }, Modifier.fillMaxWidth(), label = { Text("المركز / الحي / القرية (اختياري)") }, singleLine = true)
+            androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(building, { building = it }, Modifier.weight(1f), label = { Text("رقم المبنى (اختياري)") }, singleLine = true)
+                OutlinedTextField(flat, { flat = it }, Modifier.weight(1f), label = { Text("الشقة (اختياري)") }, singleLine = true)
+            }
+            OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("العنوان بالتفصيل") }, minLines = 2,
+                placeholder = { Text("اسم الشارع + علامة مميزة (جنب مسجد / صيدلية / مدرسة…) عشان المندوب يوصلك بسهولة") })
             // 50% deposit
             Card(shape = RoundedCornerShape(18.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -122,7 +147,9 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
                     busy = true; error = null
                     scope.launch {
                         val id = placedId ?: runCatching {
-                            c.shein.submitOrder(name.trim(), phone.replace(" ", ""), address.trim(), "", phone2.replace(" ", ""))
+                            prefs.edit().putString("gov", gov).putString("city", city).putString("district", district)
+                                .putString("building", building).putString("flat", flat).putString("detail", address.trim()).apply()
+                            c.shein.submitOrder(name.trim(), phone.replace(" ", ""), fullAddress, "", phone2.replace(" ", ""))
                         }.fold({ o -> if (!o.synced) { error = "مفيش اتصال بالسيرفر دلوقتي، جرب تاني"; null } else o.id }, { error = it.userMessage(); null })
                         if (id != null) {
                             placedId = id
@@ -131,11 +158,28 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
                         busy = false
                     }
                 },
-                enabled = !busy && (b != null || placedId != null) && name.isNotBlank() && phoneOk && phone2Ok && address.isNotBlank() && proof != null,
+                enabled = !busy && (b != null || placedId != null) && name.isNotBlank() && phoneOk && phone2Ok && gov.isNotBlank() &&
+                    city.isNotBlank() && address.isNotBlank() && proof != null,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
             ) { Text(if (busy) "جاري الإرسال…" else if (placedId != null) "إعادة إرسال صورة التحويل" else "أكّد الطلب وابعت الديبوزت") }
             Text("بعد ما نراجع التحويل هيوصلك تأكيد الطلب هنا في الأبليكيشن. لأي مشكلة: خدمة العملاء 01050038728",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** A list to choose from (governorate, city) that also lets the customer type a name that isn't listed. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlacePicker(label: String, value: String, options: List<String>, enabled: Boolean = true, onPick: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val shown = options.filter { value.isBlank() || it.contains(value.trim()) || options.contains(value) }
+    androidx.compose.material3.ExposedDropdownMenuBox(open && enabled, { open = it }) {
+        OutlinedTextField(value, { onPick(it); open = true }, Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryEditable),
+            label = { Text(label) }, singleLine = true, enabled = enabled,
+            trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(open) })
+        androidx.compose.material3.ExposedDropdownMenu(open && enabled && shown.isNotEmpty(), { open = false }) {
+            shown.forEach { o -> androidx.compose.material3.DropdownMenuItem({ Text(o) }, { onPick(o); open = false }) }
         }
     }
 }
