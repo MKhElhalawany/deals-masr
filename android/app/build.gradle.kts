@@ -62,7 +62,10 @@ android {
         compose = true
         buildConfig = true
     }
-    packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    packaging {
+        resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        jniLibs.useLegacyPackaging = true   // compress native libraries (the SHEIN engine is large) — much smaller download
+    }
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
