@@ -326,7 +326,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     var landing by rememberSaveable { mutableStateOf(!SheinWeb.landingSeen && initialUrl == null) }
     var loading by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
-    val engine = remember { ShopEngine.get(ctx) }
+    var engine by remember { mutableStateOf(ShopEngine.get(ctx)) }
     var painted by remember { mutableStateOf(engine.painted) }
     var product by remember { mutableStateOf<PageProduct?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -386,7 +386,17 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     val camForShein = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> pendingWebCam?.invoke(ok); pendingWebCam = null }
     val camForShot = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) shootForShein() else answer(null) }
 
-    val web = remember(generation) { engine.view(ctx) }
+    val web = remember(engine, generation) { engine.view(ctx) }
+    // safety net: if the built-in engine hasn't drawn SHEIN in 30 s, use Android's browser for this session
+    LaunchedEffect(engine, landing) {
+        if (engine === GeckoShop && !landing && !painted) {
+            delay(30_000)
+            if (!painted) {
+                SheinWeb.log("engine_timeout", "gecko: no page after 30s")
+                GeckoShop.giveUp(); engine = WebViewShop; painted = WebViewShop.painted
+            }
+        }
+    }
     DisposableEffect(engine, generation) {
         engine.events.onLoading = { loading = it; canBack = engine.canGoBack() }
         engine.events.onProgress = { progress = it }
@@ -526,7 +536,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                androidx.compose.runtime.key(generation) { AndroidView({ web.detach() }, Modifier.fillMaxSize()) }
+                androidx.compose.runtime.key(engine, generation) { AndroidView({ web.detach() }, Modifier.fillMaxSize()) }
                 // branded placeholder until SHEIN draws its first page (instead of a white screen)
                 androidx.compose.animation.AnimatedVisibility(visible = !painted, enter = fadeIn(), exit = fadeOut()) { SheinSplash() }
                 if (photoBusy) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {

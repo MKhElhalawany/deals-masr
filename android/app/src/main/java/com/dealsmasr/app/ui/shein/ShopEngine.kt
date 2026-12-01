@@ -52,7 +52,9 @@ internal interface ShopEngine {
         /** The built-in engine on 64-bit ARM phones (nearly all phones today); Android's browser otherwise. */
         fun get(ctx: Context): ShopEngine = if (GeckoShop.usable(ctx)) GeckoShop else WebViewShop
         /** Opens SHEIN in the background shortly after the app starts, so the tab shows instantly. */
-        fun prewarm(ctx: Context) { if (GeckoShop.usable(ctx)) GeckoShop.prewarm(ctx) else SheinWeb.prewarm(ctx) }
+        // The built-in engine is NOT started at app launch (it made the whole app heavy): it starts when the SHEIN
+        // tab opens, behind the "how to order" page. Android's light browser can still be warmed up early.
+        fun prewarm(ctx: Context) { if (!GeckoShop.usable(ctx)) SheinWeb.prewarm(ctx) }
     }
 }
 
@@ -127,6 +129,9 @@ internal object GeckoShop : ShopEngine {
     private var url = "https://ar.shein.com/"
     private var broken = false
     private var recovered = ""
+
+    /** Stop using the built-in engine for this app session (Android's browser takes over). */
+    fun giveUp() { broken = true; runCatching { session?.setActive(false) } }
 
     fun usable(ctx: Context): Boolean {
         if (broken) return false

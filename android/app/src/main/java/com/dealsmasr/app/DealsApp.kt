@@ -31,11 +31,20 @@ class AppContainer(context: Context) {
 }
 
 class DealsApp : Application() {
+    private fun isMainProcess(): Boolean =
+        if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName() == packageName
+        else (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).runningAppProcesses
+            ?.firstOrNull { it.pid == android.os.Process.myPid() }?.processName?.let { it == packageName } ?: true
+
     lateinit var container: AppContainer
         private set
 
     override fun onCreate() {
         super.onCreate()
+        // The SHEIN tab's browser engine runs its pages in helper processes of this app; Android starts this class in
+        // each of them too. Only the app's main process sets up the app (database, notifications, …) — doing it in
+        // the helpers crashed them (and the app) and left SHEIN stuck loading.
+        if (!isMainProcess()) return
         com.dealsmasr.app.ui.i18n.MlTranslate.init(this)
         container = AppContainer(this)
         Notifier.createChannels(this)
