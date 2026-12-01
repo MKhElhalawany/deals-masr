@@ -134,6 +134,19 @@ fun HomeScreen(
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshIfStale() }
     val container = com.dealsmasr.app.ui.appContainer()
+    // computed once per data change (not on every redraw — sorting thousands of deals made scrolling heavy)
+    val tierLists = remember(s.deals, s.tiers) {
+        s.tiers.sortedByDescending { it.minPct }.mapNotNull { tier ->
+            val range = DealMath.tierRange(tier.key, s.tiers) ?: return@mapNotNull null
+            val list = DealMath.sort(s.deals.filter { it.discountPct >= range.first && (range.second == null || it.discountPct < range.second!!) },
+                DealSort.DISCOUNT)
+            if (list.isEmpty()) null else Triple(tier, list.take(15), list.size)
+        }
+    }
+    val fresh = remember(s.deals) {
+        val since = System.currentTimeMillis() / 1000 - 24 * 3600
+        s.deals.filter { it.dealSince >= since }.sortedByDescending { it.dealSince }.take(20)
+    }
     val forYou by androidx.compose.runtime.produceState(emptyList<com.dealsmasr.app.data.remote.DealDto>(), s.deals) {
         value = runCatching { container.interests.recommend(s.deals, 15) }.getOrDefault(emptyList())
     }
@@ -201,23 +214,28 @@ fun HomeScreen(
                                 Spacer(Modifier.height(8.dp))
                             }
                         }
+                        if (fresh.isNotEmpty()) {
+                            item(key = "h_fresh") { SectionHeader("🆕 نزل حالاً — آخر 24 ساعة") }
+                            item(key = "r_fresh") {
+                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    items(fresh, key = { "fr_" + it.id }) { d ->
+                                        ProductCard(d, d.id in s.favoriteIds, { vm.toggleFavorite(d) }, { onProduct(d.id) }, Modifier.width(160.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
                         item(key = "crazy") { CrazyGrid(onCrazy) }
                         // Highest tiers first: Mega → Super → Hot are the most prominent.
-                        s.tiers.sortedByDescending { it.minPct }.forEach { tier ->
-                            val range = DealMath.tierRange(tier.key, s.tiers) ?: return@forEach
-                            val list = DealMath.sort(
-                                s.deals.filter { it.discountPct >= range.first && (range.second == null || it.discountPct < range.second!!) },
-                                DealSort.DISCOUNT,
-                            )
-                            if (list.isEmpty()) return@forEach
+                        tierLists.forEach { (tier, list, total) ->
                             val prominent = tier.minPct >= 30
                             item(key = "h_${tier.key}") {
-                                if (prominent) TierBanner(tier, list.size) { onOpenTier(tier.key) }
+                                if (prominent) TierBanner(tier, total) { onOpenTier(tier.key) }
                                 else SectionHeader(tier.labelAr, "عرض الكل", { onOpenTier(tier.key) })
                             }
                             item(key = "r_${tier.key}") {
                                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(list.take(15), key = { it.id }) { d ->
+                                    items(list, key = { it.id }) { d ->
                                         ProductCard(d, d.id in s.favoriteIds, { vm.toggleFavorite(d) }, { onProduct(d.id) },
                                             Modifier.width(if (prominent) 190.dp else 160.dp))
                                     }

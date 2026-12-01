@@ -111,12 +111,15 @@ class DealsRepository(
         val full = lastSyncIso == null || before.isEmpty() || now - lastFullSync > 24 * 3_600_000L
         val list = ArrayList<JsonObject>()
         if (full) {
+            // fresh snapshot: the newest drops + the biggest discounts (what the home screen shows)
+            list += rows(supabase.select("deals", "select=$cols&active=eq.true&order=deal_since.desc&limit=500"))
             list += rows(supabase.select("deals", "select=$cols&active=eq.true&order=deal_pct.desc.nullslast&limit=400"))
         } else {
             // gte (not gt): rows written in one batch share a timestamp; re-reading the boundary row is harmless
             var cursor = lastSyncIso!!
-            for (page in 0 until 4) {
-                val batch = rows(supabase.select("deals", "select=$cols&updated_at=gte.${enc(cursor)}&order=updated_at.asc&limit=500"))
+            for (page in 0 until 2) {
+                // only what the phone shows (≥15% off) + removals — not every small price change on the server
+                val batch = rows(supabase.select("deals", "select=$cols&updated_at=gte.${enc(cursor)}&or=(active.eq.false,deal_pct.gte.15)&order=updated_at.asc&limit=500"))
                 list += batch
                 val last = batch.mapNotNull { it.str("updated_at") }.maxOrNull()
                 if (batch.size < 500 || last == null || last == cursor) break
@@ -129,6 +132,7 @@ class DealsRepository(
         } else {
             dealDao.upsertAll(deals.filter { it.active }.map { it.toEntity() })
             deals.filter { !it.active }.forEach { dealDao.delete(it.id) }
+            dealDao.keepTop(1500)
         }
         list.mapNotNull { it.str("updated_at") }.maxOrNull()?.let { if (lastSyncIso == null || it > lastSyncIso!!) lastSyncIso = it }
             ?: run { if (lastSyncIso == null) lastSyncIso = java.time.Instant.now().toString() }
@@ -296,6 +300,23 @@ class DealsRepository(
         val order = when (sort) { "price_asc" -> "current_price.asc"; "price_desc" -> "current_price.desc"; "newest" -> "deal_since.desc"; else -> "deal_pct.desc.nullslast" }
         return rows(supabase.select("deals", "select=$cols&active=eq.true&${f.joinToString("&")}&order=$order&limit=60&offset=${page * 60}"))
             .map { toDeal(it) }
+    }
+
+    /**
+     * Favourites whose price went down since they were saved / last checked (one small request for all of them).
+     * Updates the saved price so each drop is announced once. Returns (favourite, old price).
+     */
+    suspend fun favoriteDrops(): List<Pair<DealDto, Double>> {
+        val favs = favoriteDao.all().filter { !it.productId.startsWith("tg") }.take(100)
+        if (favs.isEmpty()) return emptyList()
+        val rowsNow = rows(supabase.select("deals", "select=$cols&id=in.(${favs.joinToString(",") { enc(it.productId) }})")).map { toDeal(it) }
+        val out = mutableListOf<Pair<DealDto, Double>>()
+        rowsNow.forEach { d ->
+            val f = favs.firstOrNull { it.productId == d.id } ?: return@forEach
+            if (d.active && d.currentPrice > 0 && d.currentPrice < f.currentPrice * 0.97) out += d to f.currentPrice
+            if (d.currentPrice != f.currentPrice || d.active != f.active) favoriteDao.upsert(d.toFavorite(f.addedAt))
+        }
+        return out
     }
 
     data class TgPost(val channel: String, val id: Long, val text: String, val url: String?, val imageUrl: String?, val price: Double?,

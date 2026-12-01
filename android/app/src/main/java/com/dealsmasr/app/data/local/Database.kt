@@ -157,6 +157,9 @@ abstract class DealDao {
     @Query("SELECT * FROM price_points WHERE productId = :id ORDER BY checkedAt") abstract suspend fun history(id: String): List<PricePointEntity>
     @Insert(onConflict = OnConflictStrategy.IGNORE) abstract suspend fun addPoints(points: List<PricePointEntity>)
     @Query("DELETE FROM price_points WHERE productId NOT IN (SELECT id FROM deals)") abstract suspend fun prunePoints()
+    /** Keeps the phone's copy small: the newest / biggest [keep] deals (the home screen never needs thousands). */
+    @Query("DELETE FROM deals WHERE id NOT IN (SELECT id FROM deals ORDER BY dealSince DESC, discountPct DESC LIMIT :keep)")
+    abstract suspend fun keepTop(keep: Int): Int
     @Query("DELETE FROM deals") abstract suspend fun clear()
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertAll(items: List<DealEntity>)
 

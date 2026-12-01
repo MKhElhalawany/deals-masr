@@ -85,8 +85,12 @@ fun openUrl(ctx: Context, url: String) {
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
+/** Every shared deal carries a line about the app (how new users find us). */
+const val APP_LINK = "https://github.com/MKhElhalawany/deals-masr/releases/latest/download/DealsMasr.apk"
+
 fun shareText(ctx: Context, text: String) {
-    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    val i = Intent(Intent.ACTION_SEND).setType("text/plain")
+        .putExtra(Intent.EXTRA_TEXT, "$text\n\n🔥 لقيته على «عروض مصر» — كل خصومات مصر في مكان واحد:\n$APP_LINK")
     ctx.startActivity(Intent.createChooser(i, "مشاركة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 
@@ -167,6 +171,8 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     Text("اذهب للعرض على ${d.marketplaceName}")
                 }
+                Text("💚 دوس القلب فوق وهنبلغك أول ما سعره ينزل تاني", style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (d.history.size >= 2) {
                     Text("تاريخ السعر", style = MaterialTheme.typography.titleMedium)
                     PriceHistoryChart(d.history, Modifier.fillMaxWidth().height(140.dp))

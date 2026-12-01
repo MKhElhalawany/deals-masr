@@ -86,6 +86,13 @@ class DealRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                         n.dealId?.let { "product/$it" })
                 }
             }
+            // ❤ a saved product got cheaper
+            if (s.notificationsEnabled) runCatching {
+                c.deals.favoriteDrops().take(3).forEach { (d, old) ->
+                    Notifier.show(applicationContext, ("fav" + d.id).hashCode(), Notifier.CH_DEALS, "💚 منتج في مفضلتك نزل سعره",
+                        "${d.title.take(70)} — بقى ${com.dealsmasr.app.core.Money.egp(d.currentPrice)} بدل ${com.dealsmasr.app.core.Money.egp(old)}", "product/${d.id}")
+                }
+            }
             if (s.notificationsEnabled && s.crazyNotify) runCatching { crazyDeals(c) }
             runCatching { OrderEvents.check(applicationContext, c) }
             Result.success()
