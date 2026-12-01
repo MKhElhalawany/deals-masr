@@ -248,6 +248,7 @@ internal object SheinWeb {
     private var ctxWrap: MutableContextWrapper? = null
     var lastUrl: String = SHEIN_SA
     var landingSeen = false
+    var recovered = ""   // page already reloaded once after one of its files failed
     var painted = false   // the first SHEIN page has been drawn
     val logs = ArrayList<Pair<String, String>>()   // kind to message (sent to our server for fixing problems)
     val bridge = PageBridge()
@@ -299,7 +300,7 @@ internal object SheinWeb {
      * lists stayed empty / white. We make that same request for the page (with the page's own cookies, as Chrome
      * would) and hand the answer back with the CORS headers the page needs. Read-only GET requests only.
      */
-    private val http by lazy { okhttp3.OkHttpClient.Builder().callTimeout(15, java.util.concurrent.TimeUnit.SECONDS).build() }
+    private val http by lazy { okhttp3.OkHttpClient.Builder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build() }
     private var cmcLogged = 0
     private fun cmc(request: WebResourceRequest): android.webkit.WebResourceResponse? {
         val origin = request.requestHeaders.entries.firstOrNull { it.key.equals("Origin", true) }?.value ?: "https://m.shein.com"
@@ -309,18 +310,29 @@ internal object SheinWeb {
         if (request.method.equals("OPTIONS", true))
             return android.webkit.WebResourceResponse("text/plain", "utf-8", 204, "No Content", cors, java.io.ByteArrayInputStream(ByteArray(0)))
         if (!request.method.equals("GET", true)) return null
-        return runCatching {
-            val b = okhttp3.Request.Builder().url(request.url.toString())
-            request.requestHeaders.forEach { (k, v) -> if (!k.equals("X-Requested-With", true) && !k.equals("Accept-Encoding", true)) b.header(k, v) }
-            CookieManager.getInstance().getCookie(request.url.toString())?.let { b.header("Cookie", it) }
+        // IMPORTANT: answer at once and fetch while the page reads the body. The browser asks us about every file
+        // one after the other, so waiting here held up all of SHEIN's files → they timed out → white page.
+        val url = request.url.toString()
+        val headers = request.requestHeaders.toMap()
+        val body = LazyBody {
+            val b = okhttp3.Request.Builder().url(url)
+            headers.forEach { (k, v) -> if (!k.equals("X-Requested-With", true) && !k.equals("Accept-Encoding", true)) b.header(k, v) }
+            CookieManager.getInstance().getCookie(url)?.let { b.header("Cookie", it) }
             http.newCall(b.build()).execute().use { r ->
                 val bytes = r.body?.bytes() ?: ByteArray(0)
                 if (cmcLogged++ < 2) log("cmc_proxy", "${r.code} ${bytes.size}B ${request.url.path}")
-                val type = r.header("Content-Type") ?: "application/json"
-                android.webkit.WebResourceResponse(type.substringBefore(';').trim(), "utf-8", r.code, r.message.ifBlank { "OK" },
-                    cors, java.io.ByteArrayInputStream(bytes))
+                bytes
             }
-        }.getOrElse { log("cmc_proxy_err", it.toString()); null }
+        }
+        return android.webkit.WebResourceResponse("application/json", "utf-8", 200, "OK", cors, body)
+    }
+
+    /** A response body that is downloaded only when the page starts reading it (off the browser's request queue). */
+    private class LazyBody(private val fetch: () -> ByteArray) : java.io.InputStream() {
+        private var buf: java.io.ByteArrayInputStream? = null
+        private fun src() = buf ?: java.io.ByteArrayInputStream(runCatching(fetch).getOrElse { SheinWeb.log("cmc_proxy_err", it.toString()); ByteArray(0) }).also { buf = it }
+        override fun read(): Int = src().read()
+        override fun read(b: ByteArray, off: Int, len: Int): Int = src().read(b, off, len)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -472,7 +484,13 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                     else { pendingWebCam = request; camForShein.launch(android.Manifest.permission.CAMERA) }
                 }
                 override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
-                    if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) SheinWeb.log("js_error", "${m.message()} @${m.sourceId().substringAfterLast('/')}:${m.lineNumber()}")
+                    if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
+                        SheinWeb.log("js_error", "${m.message()} @${m.sourceId().substringAfterLast('/')}:${m.lineNumber()}")
+                        val u = this@apply.url.orEmpty()
+                        if (Regex("ChunkLoadError|Loading (CSS )?chunk .* failed").containsMatchIn(m.message()) && SheinWeb.recovered != u) {
+                            SheinWeb.recovered = u; SheinWeb.log("auto_reload", "chunk failed $u"); this@apply.post { this@apply.reload() }
+                        }
+                    }
                     return true
                 }
             }

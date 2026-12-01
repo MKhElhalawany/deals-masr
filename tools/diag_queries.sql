@@ -12,5 +12,5 @@ select left(title, 60) as t, current_price as p, original_price as o, typical_lo
 select left(title, 50) as t, current_price as p, original_price as o, typical_high as hi, category from public.deals where audit_status = 'ok' order by audited_at desc limit 12;
 select kind, left(message, 160) as msg, url, count(*), max(at) from public.client_logs where at > now() - interval '2 days' group by 1,2,3 order by 5 desc limit 40;
 select left(message, 600), at from public.client_logs where message like 'Access to fetch%cmc%' order by at desc limit 2;
-select kind, message, at from public.client_logs where kind in ('cmc_proxy','cmc_proxy_err','empty_list','webview','permission','camera_denied','renderer_gone','load_error') order by at desc limit 10;
+select kind, message, at from public.client_logs where kind in ('auto_reload','cmc_proxy','cmc_proxy_err','empty_list','webview','permission','camera_denied','renderer_gone','load_error') order by at desc limit 10;
 select kind, left(message,300), at from public.client_logs where kind in ('blocked_nav') order by at desc limit 10;
