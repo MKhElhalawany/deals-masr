@@ -65,6 +65,7 @@ android {
         compose = true
         buildConfig = true
     }
+    lint { checkReleaseBuilds = false }   // the non-debuggable build triggers lint's 'vital' pass, which crashes in this lint version
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         jniLibs.useLegacyPackaging = true   // compress native libraries (the SHEIN engine is large) — much smaller download
