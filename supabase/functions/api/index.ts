@@ -6,12 +6,12 @@ import { gemini, geminiConfigured, type Turn } from "../_shared/gemini.ts";
 import { dictTranslate, hasArabic, maxPriceOf, normalize, similarity, titleTokens, words } from "./text.ts";
 import { Robots } from "../_shared/robots.ts";
 import { audit } from "../_shared/audit.ts";
-import { webOffers } from "../_shared/websearch.ts";
+import { sheinOffers, webOffers } from "../_shared/websearch.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
 const KEY = Deno.env.get("SERVICE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const COLS = "id,store_id,title,url,image_url,category,audit_status,audit_note,typical_low,typical_high,brand,seller,original_price,current_price,discount_pct,deal_pct,min_discount_pct,best_price,rating,rating_count,active,deal_since,last_checked,updated_at";
-const STORE_AR: Record<string, string> = { amazon: "أمازون", noon: "نون", jumia: "جوميا", townteam: "تاون تيم", btech: "بي تك", raneen: "رنين",
+const STORE_AR: Record<string, string> = { shein: "شي إن السعودية", amazon: "أمازون", noon: "نون", jumia: "جوميا", townteam: "تاون تيم", btech: "بي تك", raneen: "رنين",
   "2b": "2B", elaraby: "العربي", carrefour: "كارفور", dubaiphone: "دبي فون" };
 /** store id or web host → a readable name ("www.btech.com" → "btech.com") */
 const storeName = (s: string) => STORE_AR[s] ?? s.replace(/^www\./, "");
@@ -289,13 +289,20 @@ async function chat(b: any, uid: string) {
     if (maxPrice) f.push(`current_price=lte.${maxPrice}`);
     products = await rest("GET", `deals?${f.join("&")}`).catch(() => []);
   }
-  const [liveRaw, web] = intent.query || queryWords.length >= 2
-    ? await Promise.all([liveOffers(searchQ), webOffers(searchQ, 0)]) : [[], []];
+  const wantsShein = /شي ?ان|شي إن|shein/i.test(msgs.slice(-4).map((m) => m.text).join(" "));
+  const [liveRaw, web, sheinRaw, sheinCfg] = intent.query || queryWords.length >= 2
+    ? await Promise.all([liveOffers(searchQ), webOffers(searchQ, 0), sheinOffers(searchQ),
+        rest("GET", "app_config?select=value&key=eq.shein_pricing").then((r: any[]) => r[0]?.value ?? null).catch(() => null)])
+    : [[], [], [], null];
+  // SHEIN Saudi delivered to Egypt, in pounds (our own price rule: riyal × rate × markup; shipping per order)
+  const rate = Number(sheinCfg?.sar_to_egp ?? 14), mult = Number(sheinCfg?.multiplier ?? 1.2), ship = Number(sheinCfg?.delivery_fee_egp ?? 130);
+  const sheinList = (sheinRaw as Awaited<ReturnType<typeof sheinOffers>>).map((o, i) => ({ n: `S${i + 1}`, title: o.title, url: o.url,
+    image_url: o.image, store: "شي إن السعودية (لحد البيت)", price: o.sar ? Math.round(o.sar * rate * mult) : null, sar: o.sar }));
   let live = [...web, ...liveRaw].filter((o) => !maxPrice || o.price <= maxPrice);
 
   // 3) keep ONLY the exact thing asked for (no accessories, no other models)
   const cand = [...products.map((p) => ({ t: p.title as string, price: Number(p.current_price) })), ...live.map((o) => ({ t: o.title, price: o.price }))];
-  if (cand.length && searchQ) {
+  if (cand.length > 4 && searchQ) {
     const keep = await gemini("Keep only candidates that ARE the product the user asked for (same product type, and same brand/model when " +
       "the request names one). Drop accessories, spare parts, cases, mounts and different products. Reply JSON array of kept numbers.",
       [{ role: "user", text: JSON.stringify({ request: searchQ, candidates: cand.map((c, i) => ({ n: i, title: c.t.slice(0, 140), price: c.price })) }) }],
@@ -315,7 +322,7 @@ async function chat(b: any, uid: string) {
     coupon_price: p.best_price ? Number(p.best_price) : null }));
   const liveList = live.map((o, i) => ({ n: `L${i + 1}`, title: o.title.slice(0, 120), store: STORE_AR[o.store] ?? o.store, price: o.price }));
   const system = [
-    "انت \"مساعد عروض مصر\": مساعد تسوق ذكي بالعامية المصرية، ودود ومختصر ومفيد.",
+    "انت \"مساعد عروض مصر\": مساعد ذكي بالعامية المصرية، ودود ومختصر ومفيد. شغلك الأساسي التسوق، بس تقدر تجاوب أي سؤال عام كمان (تقنية، طبخ، نصايح، مقارنات، شرح) من غير ما ترفض.",
     "بتساعد في: ترشيح منتجات حسب الميزانية والاستخدام، المقارنات، شرح المواصفات، المقاسات، وهل العرض يستاهل.",
     "هدفك تفيد المستخدم بأرخص وأحسن مكان يشتري منه المنتج اللي طلبه بالظبط من أي موقع في مصر، مش تسوّق لعروض التطبيق.",
     "عندك قايمتين: عروض من قاعدة بياناتنا، ونتايج بحث في النت كله (جوجل والمتاجر). لما ترشح حاجة اذكر رقمها بين قوسين زي [2] أو [L1] واسم المتجر وسعره كما هو.",
@@ -326,6 +333,8 @@ async function chat(b: any, uid: string) {
     `القايمة: ${JSON.stringify(catalog)}`,
     "قارن بين القايمتين وقول الأرخص بوضوح.",
     `نتايج النت (مرتبة من الأرخص): ${JSON.stringify(liveList)}`,
+    `منتجات من شي إن السعودية بنوصّلها لحد البيت في مصر (السعر بالجنيه تقريبي قبل اختيار المقاس، + ${ship} ج.م شحن للطلب كله، والطلب من تاب «شي إن» في التطبيق): ${JSON.stringify(sheinList.map(({ n, title, price }) => ({ n, title: title.slice(0, 110), price })))}`,
+    wantsShein ? "المستخدم بيسأل عن شي إن: ركّز على منتجات شي إن [S1].. وقارنها بأسعار مصر لو فيه." : "لو منتج من شي إن أرخص من مصر اذكره كاختيار.",
     ...(b.lang === "en" ? ["IMPORTANT: the user chose English. Reply in clear, friendly English."] : []),
     ...(typeof b.profile === "string" && b.profile ? [`اهتمامات المستخدم (اتعلمناها من استخدامه للتطبيق، استخدمها للترشيح): ${b.profile.slice(0, 300)}`] : []),
   ].join("\n");
@@ -335,7 +344,8 @@ async function chat(b: any, uid: string) {
   const reply = g?.text ?? (products.length
     ? "المساعد الذكي مشغول دلوقتي، بس دي أقرب العروض الحقيقية لطلبك:"
     : "المساعد الذكي مشغول دلوقتي ومالقيتش عروض مطابقة في قاعدة بياناتنا. جرب كلمة بحث تانية من صفحة البحث.");
-  return { reply, products, live: live.map((o, i) => ({ ...o, n: `L${i + 1}` })), ai: !!g, model: g?.model ?? null };
+  const sheinCards = sheinList.filter((o) => o.price).map((o) => ({ store: "shein", title: o.title, url: o.url, price: o.price, image_url: o.image_url, n: o.n }));
+  return { reply, products, live: [...live.map((o, i) => ({ ...o, n: `L${i + 1}` })), ...sheinCards], ai: !!g, model: g?.model ?? null };
 }
 
 // ───────── phone assist: a phone read one queued Jumia page and sends compact product data (validated here)

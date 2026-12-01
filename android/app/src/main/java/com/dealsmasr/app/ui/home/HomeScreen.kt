@@ -139,7 +139,7 @@ fun HomeScreen(
     }
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            CenterAlignedTopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(androidx.compose.ui.res.painterResource(com.dealsmasr.app.R.drawable.ic_launcher_foreground), null,

@@ -78,7 +78,7 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
             title = { Text("العروض") },
             actions = {
                 Box {

@@ -1,6 +1,7 @@
 package com.dealsmasr.app.ui
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocalOffer
@@ -75,6 +76,7 @@ private fun NavHostController.switchTab(route: String) {
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: String?, onSharedConsumed: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
@@ -125,7 +127,8 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
             }
         },
     ) { pad ->
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad)) {
+        // screens inside must not add the status / nav bar space again (headers were double height)
+        NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad).consumeWindowInsets(pad)) {
             composable("home") {
                 HomeScreen(
                     onSearch = { nav.switchTab("search") },
@@ -168,7 +171,8 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
             }
             composable("orders") { OrdersScreen(onOrder = { nav.navigate("order/$it") }) }
             composable("assistant") {
-                com.dealsmasr.app.ui.assistant.AssistantScreen(onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") })
+                com.dealsmasr.app.ui.assistant.AssistantScreen(onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") },
+                    onShein = { u -> nav.navigate("shein?u=" + URLEncoder.encode(u, "UTF-8")) })
             }
             composable("product/{id}") { e ->
                 ProductScreen(java.net.URLDecoder.decode(e.arguments?.getString("id").orEmpty(), "UTF-8"), onBack = { nav.popBackStack() })

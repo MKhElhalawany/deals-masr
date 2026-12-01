@@ -1,5 +1,6 @@
 package com.dealsmasr.app.ui.browse
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -357,6 +358,7 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
     var style by rememberSaveable(category) { mutableStateOf<String?>(null) }
     var type by rememberSaveable(cat) { mutableStateOf<String?>(null) }
     var filters by remember { mutableStateOf(false) }
+    var railOpen by remember { mutableStateOf(false) }
     val styles = STYLE_FILTERS[main].orEmpty()
     val types = TYPE_FILTERS[cat].orEmpty()
     // a chosen type and style both narrow the list: one keyword group each
@@ -386,7 +388,7 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
     val activeFilters = stores.size + (if (style != null) 1 else 0)
 
     Scaffold(topBar = {
-        TopAppBar(title = {
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 androidx.compose.foundation.layout.Box(Modifier.size(32.dp).background(accent, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(CATEGORY_ICONS[main] ?: Icons.Outlined.LocalOffer, null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -414,24 +416,15 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                 }
             }
             // smart search: any word, Arabic or English ("جاكيت" finds "jacket" too)
-            androidx.compose.material3.OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                placeholder = { Text("دوّر في ${sub ?: main}… (عربي أو English)") }, singleLine = true, shape = RoundedCornerShape(24.dp),
-                leadingIcon = { Icon(Icons.Outlined.Search, null) },
-                trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = ""; search() }) { Icon(Icons.Outlined.Close, "مسح") } },
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
-                keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { search() }))
+            com.dealsmasr.app.ui.components.SearchPill(query, { query = it }, "دوّر في ${sub ?: main}… (عربي أو English)",
+                onSearch = { search() }, onClear = { query = ""; search() },
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
             if (applied.isNotEmpty() && (groups?.flatten()?.size ?: 0) > 1) Text(
                 "🔎 بندوّر كمان على: " + groups!!.flatten().filter { !it.equals(applied, true) }.take(6).joinToString("، "),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp), maxLines = 1)
-            Row(Modifier.fillMaxSize()) {
-                // side rail: the sub-sections
-                LazyColumn(Modifier.width(92.dp).fillMaxHeight().background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)),
-                    contentPadding = PaddingValues(vertical = 6.dp)) {
-                    item { RailItem("🏷️", "الكل", sub == null, accent) { sub = null } }
-                    items(subs) { s -> RailItem(SUB_EMOJI[s] ?: "•", s, sub == s, accent) { sub = s } }
-                }
-                Column(Modifier.weight(1f)) {
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize()) {
                     if (types.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(types.size) { i ->
@@ -441,6 +434,12 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                     }
                     androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item {
+                            // the sub-sections open from the side (they used to take a whole column of the screen)
+                            androidx.compose.material3.FilterChip(selected = true, onClick = { railOpen = true },
+                                leadingIcon = { Text(sub?.let { SUB_EMOJI[it] } ?: "📂") },
+                                label = { Text(if (sub == null) "الأقسام" else sub!!, fontWeight = FontWeight.Bold) })
+                        }
                         item {
                             androidx.compose.material3.FilterChip(selected = activeFilters > 0, onClick = { filters = true },
                                 leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) },
@@ -462,7 +461,7 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                         items.isEmpty() -> MessageState(Icons.Outlined.LocalOffer,
                             if (applied.isNotEmpty() || type != null) "ملقيناش عروض بالمواصفات دي" else "مفيش عروض في القسم ده دلوقتي",
                             if (applied.isNotEmpty() || type != null) "جرّب كلمة تانية أو شيل فلتر" else "أول ما ينزل عرض جديد هيظهر هنا")
-                        else -> LazyVerticalGrid(GridCells.Adaptive(150.dp), contentPadding = PaddingValues(8.dp),
+                        else -> LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(items, key = { it.id }) { d ->
                                 ProductCard(d, d.id in favs, { scope.launch { c.deals.toggleFavorite(d, d.id in favs) } }, { onProduct(d.id) })
@@ -471,6 +470,18 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                                 LaunchedEffect(items.size) { if (!loading) load() }
                                 Text("بنحمّل كمان…", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
+                        }
+                    }
+                }
+                // side panel with the sub-sections
+                if (railOpen) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable { railOpen = false })
+                androidx.compose.animation.AnimatedVisibility(railOpen, enter = androidx.compose.animation.slideInHorizontally { -it },
+                    exit = androidx.compose.animation.slideOutHorizontally { -it }) {
+                    androidx.compose.material3.Surface(Modifier.width(120.dp).fillMaxHeight(), tonalElevation = 4.dp, shadowElevation = 12.dp) {
+                        LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
+                            item { Text("الأقسام", fontWeight = FontWeight.Black, modifier = Modifier.padding(12.dp), color = accent) }
+                            item { RailItem("🏷️", "الكل", sub == null, accent) { sub = null; railOpen = false } }
+                            items(subs) { s -> RailItem(SUB_EMOJI[s] ?: "•", s, sub == s, accent) { sub = s; railOpen = false } }
                         }
                     }
                 }
@@ -552,7 +563,7 @@ fun CrazyDealsScreen(initialFilter: Int = 0, onBack: () -> Unit) {
     }
     LaunchedEffect(k) { load() }
     Scaffold(topBar = {
-        TopAppBar(title = { Text(if (filter == 0) "🔥 عروض مطرقعة" else CRAZY_FILTERS[filter].first) },
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text(if (filter == 0) "🔥 عروض مطرقعة" else CRAZY_FILTERS[filter].first) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
             actions = {
                 IconButton(onClick = { grid = !grid }) {

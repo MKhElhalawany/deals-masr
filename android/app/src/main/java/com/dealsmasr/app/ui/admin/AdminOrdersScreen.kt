@@ -78,7 +78,7 @@ fun AdminOrdersScreen(onBack: () -> Unit) {
     LaunchedEffect(filter) { load() }
 
     Scaffold(topBar = {
-        TopAppBar(title = { Text("إدارة الطلبات") },
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text("إدارة الطلبات") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
     }) { pad ->
         Column(Modifier.padding(pad)) {

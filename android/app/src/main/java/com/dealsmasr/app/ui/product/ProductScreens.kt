@@ -108,7 +108,7 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
     }
 
     Scaffold(topBar = {
-        TopAppBar(
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars,
             title = { Text("تفاصيل العرض") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
             actions = {
@@ -211,7 +211,7 @@ fun FavoritesScreen(onBack: () -> Unit, onProduct: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     val favs by c.deals.favorites.collectAsStateWithLifecycle(emptyList())
     Scaffold(topBar = {
-        TopAppBar(title = { Text("المفضلة") },
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text("المفضلة") },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
     }) { pad ->
         if (favs.isEmpty()) {

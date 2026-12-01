@@ -133,10 +133,30 @@ export async function webOffers(product: string, price: number): Promise<WebOffe
   const key = product.toLowerCase().trim().slice(0, 120);
   const c = cache.get(key);
   if (c && Date.now() - c.at < 6 * 3600_000) return c.v;
-  const [a, b, d] = await Promise.all([viaGemini(product, price).catch(() => []), viaCse(product).catch(() => []), viaSearch(product, price).catch(() => [])]);
+  const lim = <T>(p: Promise<T[]>, ms: number) => Promise.race([p.catch(() => [] as T[]), new Promise<T[]>((r) => setTimeout(() => r([]), ms))]);
+  const [a, b, d] = await Promise.all([lim(viaGemini(product, price), 9000), lim(viaCse(product), 7000), lim(viaSearch(product, price), 8000)]);
   const seen = new Set<string>();
   const v = [...d, ...a, ...b].filter((o) => !seen.has(o.url) && seen.add(o.url));
   cache.set(key, { at: Date.now(), v });
   return v;
 }
 export const webSearchConfigured = () => !!(SERPER || TAVILY || BRAVE || (CSE_KEY && CSE_CX));
+
+/** SHEIN Saudi products for a query (Google results limited to shein.com, Saudi Arabia), with the riyal price when shown. */
+export async function sheinOffers(q: string): Promise<{ title: string; url: string; sar: number | null; image: string | null }[]> {
+  if (!SERPER || q.length < 2) return [];
+  const r = await fetch("https://google.serper.dev/search", { method: "POST", signal: AbortSignal.timeout(7000),
+    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" },
+    body: JSON.stringify({ q: `${q} site:shein.com`, gl: "sa", hl: "ar", num: 10 }) }).then((x) => x.ok ? x.json() : null).catch(() => null);
+  const out: { title: string; url: string; sar: number | null; image: string | null }[] = [];
+  for (const o of r?.organic ?? []) {
+    const url = String(o.link ?? "");
+    if (!/shein\.com\/.*-p-\d{5,}/.test(url)) continue;
+    const txt = `${o.title ?? ""} ${o.snippet ?? ""} ${o.price ?? ""}`;
+    const m = txt.match(/(?:SR|SAR|ر\.?\s?س|﷼)\s*([\d.,]+)|([\d.,]+)\s*(?:SR|SAR|ر\.?\s?س|﷼)/i);
+    const sar = m ? Number((m[1] ?? m[2]).replace(/,/g, "")) : null;
+    out.push({ title: String(o.title ?? "").replace(/\s*\|\s*SHEIN.*$/i, "").slice(0, 160),
+      url: url.replace(/\/\/(sa|www|eg|en)\.shein\.com/, "//ar.shein.com"), sar: sar && sar > 0 ? sar : null, image: o.imageUrl ?? null });
+  }
+  return out.slice(0, 6);
+}

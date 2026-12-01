@@ -30,7 +30,16 @@ class AppContainer(context: Context) {
     val realtime = com.dealsmasr.app.data.realtime.RealtimeClient(supabase, api.json, appScope)
 }
 
-class DealsApp : Application() {
+class DealsApp : Application(), coil.ImageLoaderFactory {
+    /** One shared image loader: memory + 250 MB disk cache, half-size colour format, short fade. */
+    override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
+        .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(0.20).build() }
+        .diskCache { coil.disk.DiskCache.Builder().directory(cacheDir.resolve("images")).maxSizeBytes(250L * 1024 * 1024).build() }
+        .allowRgb565(true)
+        .crossfade(150)
+        .respectCacheHeaders(false)
+        .build()
+
     private fun isMainProcess(): Boolean =
         if (android.os.Build.VERSION.SDK_INT >= 28) Application.getProcessName() == packageName
         else (getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).runningAppProcesses

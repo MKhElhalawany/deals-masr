@@ -1,5 +1,8 @@
 package com.dealsmasr.app.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -69,17 +72,16 @@ fun relativeTime(epochSeconds: Long, nowMillis: Long = System.currentTimeMillis(
 
 @Composable
 fun NetImage(url: String?, modifier: Modifier = Modifier, contentScale: ContentScale = ContentScale.Crop) {
-    SubcomposeAsyncImage(
+    // AsyncImage (not SubcomposeAsyncImage) + a plain colour while loading: much smoother scrolling in long lists
+    val bg = MaterialTheme.colorScheme.surfaceVariant
+    val ph = remember(bg) { androidx.compose.ui.graphics.painter.ColorPainter(bg) }
+    coil.compose.AsyncImage(
         model = url,
         contentDescription = null,
         contentScale = contentScale,
         modifier = modifier,
-        loading = { Shimmer(Modifier.fillMaxSize()) },
-        error = {
-            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.ImageNotSupported, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
+        placeholder = ph,
+        error = ph,
     )
 }
 
@@ -235,4 +237,32 @@ fun Throwable.userMessage(): String = when (this) {
     is java.net.SocketTimeoutException -> "الخادم لم يستجب. حاول مرة أخرى."
     is retrofit2.HttpException -> "خطأ من الخادم (${code()})"
     else -> message ?: "خطأ غير متوقع"
+}
+
+/** Compact search bar (46 dp instead of the 56 dp text field), so more products fit on the screen. */
+@androidx.compose.runtime.Composable
+fun SearchPill(value: String, onValueChange: (String) -> Unit, placeholder: String, onSearch: () -> Unit, onClear: () -> Unit,
+               modifier: androidx.compose.ui.Modifier = androidx.compose.ui.Modifier) {
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    androidx.compose.material3.Surface(modifier.fillMaxWidth().height(46.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(23.dp),
+        color = cs.surfaceVariant.copy(alpha = 0.7f)) {
+        androidx.compose.foundation.layout.Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Search, null, tint = cs.onSurfaceVariant,
+                modifier = Modifier.size(20.dp))
+            androidx.compose.foundation.layout.Spacer(Modifier.width(10.dp))
+            androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                if (value.isEmpty()) com.dealsmasr.app.ui.i18n.Text(placeholder, color = cs.onSurfaceVariant, maxLines = 1,
+                    style = androidx.compose.material3.MaterialTheme.typography.bodyMedium)
+                androidx.compose.foundation.text.BasicTextField(value, onValueChange, singleLine = true,
+                    textStyle = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(color = cs.onSurface),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(cs.primary),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
+                    keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { onSearch() }),
+                    modifier = Modifier.fillMaxWidth())
+            }
+            if (value.isNotEmpty()) androidx.compose.material3.IconButton(onClick = onClear, modifier = Modifier.size(32.dp)) {
+                androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Outlined.Close, "مسح", modifier = Modifier.size(18.dp))
+            }
+        }
+    }
 }

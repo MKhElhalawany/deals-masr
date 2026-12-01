@@ -180,7 +180,7 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
             OutlinedTextField(
                 value = s.query,
                 onValueChange = vm::setQuery,
-                modifier = Modifier.fillMaxWidth().padding(12.dp).focusRequester(focus),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).focusRequester(focus),
                 placeholder = { Text("مثال: Air Fryer أو قلاية هوائية") },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = {
@@ -194,27 +194,36 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.search() }),
             )
-            // Store selection
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // one compact row instead of three: store · discount · sort (each opens a small list)
+            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    FilterChip(selected = s.filters.stores.isEmpty(), onClick = { vm.setFilters(s.filters.copy(stores = emptySet())) },
-                        label = { Text("كل المتاجر") })
-                }
-                items(STORES) { (id, name) ->
                     val st = s.filters.stores
-                    FilterChip(selected = id in st, onClick = { vm.setFilters(s.filters.copy(stores = if (id in st) st - id else st + id)) },
-                        label = { Text(name) })
+                    MenuChip(if (st.isEmpty()) "🏬 كل المتاجر" else "🏬 " + STORES.filter { it.first in st }.joinToString("، ") { it.second }, st.isNotEmpty()) { close ->
+                        androidx.compose.material3.DropdownMenuItem({ Text("كل المتاجر") }, { vm.setFilters(s.filters.copy(stores = emptySet())); close() })
+                        STORES.forEach { (id, name) ->
+                            androidx.compose.material3.DropdownMenuItem({ Text((if (id in st) "✓ " else "") + name) },
+                                { vm.setFilters(s.filters.copy(stores = if (id in st) st - id else st + id)) })
+                        }
+                    }
+                }
+                item {
+                    val cur = s.filters.minDiscount ?: 0
+                    MenuChip(if (cur == 0) "٪ أي خصم" else "٪ +$cur%", cur > 0) { close ->
+                        DealMath.MIN_DISCOUNT_OPTIONS.forEach { pct ->
+                            androidx.compose.material3.DropdownMenuItem({ Text(if (pct == 0) "أي خصم" else "+$pct%") },
+                                { vm.setFilters(s.filters.copy(minDiscount = pct.takeIf { it > 0 })); close() })
+                        }
+                    }
+                }
+                item {
+                    MenuChip("↕ " + s.sort.labelAr, false) { close ->
+                        DealSort.entries.forEach { o -> androidx.compose.material3.DropdownMenuItem({ Text(o.labelAr) }, { vm.setSort(o); close() }) }
+                    }
+                }
+                if (s.filters != SearchFilters()) item {
+                    AssistChip(onClick = vm::clearFilters, label = { Text("مسح") }, leadingIcon = { Icon(Icons.Outlined.Clear, null) })
                 }
             }
-            // Minimum discount
-            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(DealMath.MIN_DISCOUNT_OPTIONS) { pct ->
-                    val selected = (s.filters.minDiscount ?: 0) == pct
-                    FilterChip(selected = selected, onClick = { vm.setFilters(s.filters.copy(minDiscount = pct.takeIf { it > 0 })) },
-                        label = { Text(if (pct == 0) "أي خصم" else "$pct%+") })
-                }
-            }
-            ActiveFiltersRow(s, onClear = vm::clearFilters, onSort = vm::setSort)
 
             when {
                 s.loading -> SkeletonGrid()
@@ -227,9 +236,9 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
                     "ابلغني أول ما يتوفر", { showAlert = true })
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(160.dp),
-                    contentPadding = PaddingValues(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
@@ -346,4 +355,15 @@ private fun AlertDialogContent(query: String, defaultPct: Int, onDismiss: () -> 
         confirmButton = { Button(onClick = { onCreate(q, pct) }, enabled = q.isNotBlank()) { Text("إنشاء التنبيه") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
     )
+}
+
+/** A filter chip that opens a small list (keeps all filters on one line). */
+@Composable
+private fun MenuChip(label: String, active: Boolean, items: @Composable (close: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    androidx.compose.foundation.layout.Box {
+        FilterChip(selected = active, onClick = { open = true }, label = { Text(label, maxLines = 1) },
+            trailingIcon = { Text("▾") })
+        androidx.compose.material3.DropdownMenu(open, { open = false }) { items { open = false } }
+    }
 }

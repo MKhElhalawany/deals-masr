@@ -14,8 +14,8 @@ android {
         applicationId = "com.dealsmasr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 38
-        versionName = "4.9.2"
+        versionCode = 39
+        versionName = "5.0.0"
         val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?).orEmpty()
         buildConfigField("String", "DEFAULT_API_URL", "\"$apiBaseUrl\"")
         // Supabase project URL + public anon/publishable key (not secret; data is protected by RLS).
@@ -44,6 +44,9 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("debug")
             applicationIdSuffix = ".debug"
+            // the app customers install is this build: no debugging hooks → Compose / lists run much faster
+            isDebuggable = false
+            isJniDebuggable = false
             manifestPlaceholders["cleartext"] = "true"
         }
         release {
@@ -89,6 +92,7 @@ dependencies {
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.okhttp)
+    implementation("androidx.profileinstaller:profileinstaller:1.4.1")   // pre-compiles the app's startup / scrolling code on install
     implementation("org.mozilla.geckoview:geckoview-arm64-v8a:[136.0,141.0)")   // SHEIN tab engine (stable line that builds with compileSdk 35; 64-bit ARM phones)
     implementation(libs.okhttp.logging)
     implementation(libs.kotlinx.serialization.json)

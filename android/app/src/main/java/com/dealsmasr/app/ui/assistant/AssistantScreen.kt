@@ -68,7 +68,7 @@ private val SUGGESTIONS = listOf(
 /** Shopping assistant: answers in Egyptian Arabic using our real deals (Gemini on the server). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AssistantScreen(onProduct: (String) -> Unit) {
+fun AssistantScreen(onProduct: (String) -> Unit, onShein: (String) -> Unit = {}) {
     val c = (LocalContext.current.applicationContext as DealsApp).container
     val scope = rememberCoroutineScope()
     val msgs = remember { mutableStateListOf(Msg(false, "أهلاً! أنا مساعد عروض مصر 👋\nقولي بتدور على إيه وميزانيتك كام، وأنا أرشحلك من العروض الحقيقية على أمازون ونون وتاون تيم، وأجاوبك على أي سؤال عن المنتجات والمقاسات والمواصفات.")) }
@@ -89,7 +89,7 @@ fun AssistantScreen(onProduct: (String) -> Unit) {
         }
     }
 
-    Scaffold(topBar = { TopAppBar(title = { Text("المساعد الذكي ✨", fontWeight = FontWeight.Bold) }) }) { pad ->
+    Scaffold(topBar = { TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets.statusBars, title = { Text("المساعد الذكي ✨", fontWeight = FontWeight.Bold) }) }) { pad ->
         Column(Modifier.padding(pad).fillMaxSize().imePadding()) {
             LazyColumn(state = list, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -152,7 +152,7 @@ private fun Bubble(m: Msg, onProduct: (String) -> Unit) {
                 items(m.live.size) { i ->
                     val o = m.live[i]
                     Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp,
-                        modifier = Modifier.width(150.dp).clickable { com.dealsmasr.app.ui.product.openUrl(ctx, o.url) }) {
+                        modifier = Modifier.width(150.dp).clickable { if (com.dealsmasr.app.core.SheinLink.isSheinUrl(o.url)) onShein(o.url) else com.dealsmasr.app.ui.product.openUrl(ctx, o.url) }) {
                         Column(Modifier.padding(8.dp)) {
                             NetImage(o.imageUrl, Modifier.fillMaxWidth().size(90.dp))
                             Text("[${o.label}] ${o.title}", maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium)
