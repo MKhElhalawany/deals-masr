@@ -135,14 +135,15 @@ internal fun toSaudi(url: String): String = runCatching {
 
 private data class PageProduct(val gid: String, val url: String, val title: String, val image: String?, val retailSar: Double?,
     val currencyOk: Boolean, val size: String, val color: String, val needSize: Boolean, val clickToBuy: Boolean = false,
-    val drawer: Boolean = false, val qty: Int = 1, val bag: Boolean = false)
+    val drawer: Boolean = false, val qty: Int = 1, val bag: Boolean = false, val missing: List<String> = emptyList())
 
 private fun parse(o: JsonObject): PageProduct? {
     if (o["page"]?.jsonPrimitive?.contentOrNull != "product") return null
     fun s(k: String) = o[k]?.jsonPrimitive?.contentOrNull.orEmpty()
     return PageProduct(s("gid"), s("url"), s("title"), s("image").ifBlank { null }?.let { if (it.startsWith("//")) "https:$it" else it },
         o["retail"]?.jsonPrimitive?.doubleOrNull?.takeIf { it > 0 }, s("egp") != "true", s("size"), s("color"), s("needSize") == "true",
-        s("ctb") == "true", s("drawer") == "true", (o["qty"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 20), s("bag") == "true")
+        s("ctb") == "true", s("drawer") == "true", (o["qty"]?.jsonPrimitive?.intOrNull ?: 1).coerceIn(1, 20), s("bag") == "true",
+        (o["missing"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it.jsonPrimitive.contentOrNull })
 }
 
 /** ad / analytics hosts that only slow SHEIN down on a phone (blocked inside our browser) */
@@ -170,6 +171,7 @@ internal object SheinWeb {
     var lastUrl: String = SHEIN_SA
     var landingSeen = false
     var recovered = ""   // page already reloaded once after one of its files failed
+    var openedLink: String? = null   // the last link opened from outside (share / notification / assistant)
     var painted = false   // the first SHEIN page has been drawn
     val logs = ArrayList<Pair<String, String>>()   // kind to message (sent to our server for fixing problems)
     val bridge = PageBridge()
@@ -472,7 +474,9 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
         }
     }
     LaunchedEffect(initialUrl) {
-        if (initialUrl != null) { product = null; message = null; landing = false; engine.load(toSaudi(initialUrl)) }
+        if (initialUrl != null && initialUrl != SheinWeb.openedLink) {   // only once: coming back to the tab keeps your page
+            SheinWeb.openedLink = initialUrl; product = null; message = null; landing = false; engine.load(toSaudi(initialUrl))
+        }
     }
     fun openImageSearch() { product = null; message = null; landing = false; SheinWeb.landingSeen = true; engine.load(IMGSEARCH) }
     LaunchedEffect(message) { if (message != null) { delay(6000); message = null } }
@@ -599,7 +603,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                             val hint = when {
                                 p.bag -> null
                                 p.clickToBuy -> "👆 دوس «انقر للشراء» في شي إن واختار النوع الأول"
-                                p.needSize -> "📏 اختار المقاس واللون (أو العدد) الأول"
+                                p.needSize -> "📏 لسه محتاج تختار: " + p.missing.ifEmpty { listOf("المقاس") }.joinToString("، ")
                                 else -> listOfNotNull(p.size.ifBlank { null }?.let { "المقاس $it" }, p.color.ifBlank { null }?.let { "اللون $it" },
                                     if (qty > 1) "العدد $qty" else null).joinToString(" · ").ifBlank { null }?.let { "✓ $it" }
                             }
@@ -652,11 +656,11 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     pickPopup?.let { p ->
         AlertDialog(onDismissRequest = { pickPopup = null },
             icon = { Text("📏", style = MaterialTheme.typography.headlineMedium) },
-            title = { Text(if (p.clickToBuy) "اختار النوع الأول" else "اختار المقاس الأول", fontWeight = FontWeight.Black) },
+            title = { Text("اختار ${p.missing.ifEmpty { listOf("المقاس") }.joinToString(" و")} الأول", fontWeight = FontWeight.Black) },
             text = {
                 Text(if (p.clickToBuy)
                     "سعر المنتج ده بيتغير حسب النوع اللي تختاره. دوس «انقر للشراء» في صفحة شي إن، اختار النوع والمقاس والعدد، وبعدين دوس «🇪🇬 اعرض السعر بالمصري» — هنحسبلك السعر النهائي بالظبط."
-                else "السعر بيتغير حسب المقاس واللون والعدد. اختارهم من صفحة شي إن الأول، وبعدين دوس «🇪🇬 اعرض السعر بالمصري» تاني — هنحسبلك السعر النهائي بالظبط.")
+                else "سعر المنتج ده بيتغير حسب ${p.missing.ifEmpty { listOf("المقاس") }.joinToString(" و")}. اختاره من صفحة شي إن، وبعدين دوس «🇪🇬 اعرض السعر بالمصري» تاني — هنحسبلك السعر النهائي بالظبط.")
             },
             confirmButton = {
                 Button(onClick = { pickPopup = null; engine.pick() }, shape = RoundedCornerShape(14.dp)) {

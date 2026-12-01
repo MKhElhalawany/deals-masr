@@ -13,4 +13,6 @@
   window.addEventListener("unhandledrejection", function (e) { var r = e.reason; chunk(r && (r.name + " " + r.message)); });
   send();
   setInterval(send, 1500);
+  // the first seconds: answer the cookie notice as soon as it appears
+  var n = 0, fast = setInterval(function () { if (window.__dmCk || ++n > 40) { clearInterval(fast); return; } send(); }, 250);
 })();

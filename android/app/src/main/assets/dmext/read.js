@@ -38,12 +38,22 @@ return (function(){
       if(r){retail=parseFloat(r[1]);var sy=r[0].match(/"amountWithSymbol"\s*:\s*"([^"]*)"/);if(sy)cur=sy[1];}}}
   var startsFrom=/(تبدأ من|يبدأ من|ابتداء|From|Starting)/i.test(cur);
   var opts=R.querySelectorAll('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"] [class*="item"],[class*="sale-attr"] li,[class*="product-intro__size"] [class*="radio"],[class*="size-item"]');
-  var picked1=Array.prototype.some.call(opts,function(o){return /active|selected|checked/i.test(String(o.className||''))||o.getAttribute('aria-checked')==='true';});
+  function isSel(o){return /active|selected|checked/i.test(String(o.className||''))||o.getAttribute('aria-checked')==='true'||o.getAttribute('aria-selected')==='true';}
+  // each choice group (size, colour, type…) separately: a group with 2+ options and none chosen still changes the price
+  var groups=[],missing=[];
+  Array.prototype.forEach.call(opts,function(o){var g=o.parentElement;if(g&&groups.indexOf(g)<0)groups.push(g);});
+  groups.forEach(function(g){var its=Array.prototype.filter.call(g.children,function(c){return c.getBoundingClientRect().width>0;});
+    if(its.length<2||its.some(isSel))return;
+    var lab='',x=g;for(var k=0;k<3&&x&&!lab;k++,x=x.parentElement){var t=(x.textContent||'').slice(0,200);
+      if(/مقاس|المقاس|Size/i.test(t))lab='المقاس';else if(/لون|اللون|Colou?r/i.test(t))lab='اللون';}
+    lab=lab||'النوع';if(missing.indexOf(lab)<0)missing.push(lab);});
+  var picked1=missing.length===0&&Array.prototype.some.call(opts,isSel);
   // "انقر للشراء" (click to buy) button on the page and no drawer open yet → the type must be chosen there first
   var ctb=false;
   if(!root){ctb=Array.prototype.some.call(D.querySelectorAll('button,[role="button"],[class*="btn"],[class*="Btn"]'),function(e){var t=(e.textContent||'').trim();
     return t.length<30&&/(انقر للشراء|اضغط للشراء|Click to buy|Tap to buy|اختر الخيارات|Select options)/i.test(t)&&e.getBoundingClientRect().width>0;});}
-  var mustPick=(opts.length>1&&!picked1)||ctb;
+  var mustPick=missing.length>0||ctb||(opts.length>1&&!Array.prototype.some.call(opts,isSel));
+  if(ctb&&missing.indexOf('النوع')<0)missing.push('النوع');
   var egp=/(EGP|ج\.?\s?م|جنيه|E£)/i.test(cur);
   function picked(re){var el=Array.prototype.find.call(R.querySelectorAll('[class*="active"],[class*="selected"],[aria-checked="true"],[aria-selected="true"]'),
     function(e){return re.test(String(e.className||''))||re.test(String((e.parentElement&&e.parentElement.className)||''))});
@@ -59,7 +69,7 @@ return (function(){
   var t=(root&&((root.querySelector('[class*="name"],[class*="title"]')||{}).textContent))||(D.querySelector('h1')||{}).textContent||(D.querySelector('meta[property="og:title"]')||{}).content||'';
   var img=(root&&((root.querySelector('img')||{}).src))||(D.querySelector('meta[property="og:image"]')||{}).content||'';
   return JSON.stringify({page:'product',cur:String(cur).slice(0,30),gid:gid,url:href.split('#')[0],title:String(t).trim().slice(0,200),image:img,retail:retail,egp:egp,
-    size:size,color:color,needSize:need,ctb:ctb,drawer:!!root,qty:q});
+    size:size,color:color,needSize:need,ctb:ctb,drawer:!!root,qty:q,missing:missing});
 })();
 }
 function __dmPick(){
@@ -76,10 +86,15 @@ function __dmRead(){
   var D=document, cap=false;
   try{
     if(!window.__dmCk){
-      var b=Array.prototype.find.call(D.querySelectorAll('button,[role="button"],a'),function(e){
+      var ot=D.getElementById('onetrust-reject-all-handler');if(ot&&ot.getBoundingClientRect().width>0){window.__dmCk=1;ot.click();}
+      var b=window.__dmCk?null:Array.prototype.find.call(D.querySelectorAll('button,[role="button"],a'),function(e){
         return /^(رفض الكل|Reject All)$/i.test((e.textContent||'').trim())&&e.getBoundingClientRect().width>0;});
       if(b){var x=b;for(var i=0;i<6&&x;i++,x=x.parentElement){if(/ملفات تعريف الارتباط|cookie/i.test(x.textContent||'')){window.__dmCk=1;b.click();break;}}}
     }
+    // SHEIN's "sign in / register" pop-up when a page opens: close it once (the customer can still sign in from SHEIN's menu)
+    if(!window.__dmLg){Array.prototype.some.call(D.querySelectorAll('[role="dialog"],[class*="dialog"],[class*="modal"],[class*="popup"]'),function(e){
+      var t=e.textContent||'';if(t.length>1500||!/تسجيل الدخول|سجّل الدخول|سجل الدخول|Sign in|Log in/i.test(t)||/إنسان|human/i.test(t)||e.getBoundingClientRect().width<=0)return false;
+      var x=e.querySelector('[class*="close"],[aria-label*="close" i],[aria-label*="إغلاق"]');if(x){window.__dmLg=1;x.click();return true;}return false;});}
     var c=D.querySelector('iframe[src*="captcha"],[class*="captcha"],[id*="captcha"],[class*="geetest"],[class*="verify-slider"]');
     if(c&&c.getBoundingClientRect().width>0)cap=true;
     if(!cap)cap=Array.prototype.some.call(D.querySelectorAll('[role="dialog"],[class*="dialog"],[class*="modal"],[class*="popup"]'),function(e){
@@ -88,3 +103,6 @@ function __dmRead(){
   var j={};try{j=JSON.parse(__dmRead0());}catch(e){}
   j.cap=cap;return JSON.stringify(j);
 }
+
+/** The cookie notice only (cheap) — run very often right after a page opens so the customer barely sees it. */
+function __dmCookies(){ try{ __dmRead(); }catch(e){} }

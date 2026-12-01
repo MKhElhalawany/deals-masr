@@ -129,6 +129,7 @@ internal object GeckoShop : ShopEngine {
     private var url = "https://ar.shein.com/"
     private var broken = false
     private var recovered = ""
+    private var saved: GeckoSession.SessionState? = null   // page + history, to reopen exactly where the customer was
 
     /** Stop using the built-in engine for this app session (Android's browser takes over). */
     fun giveUp() { broken = true; runCatching { session?.setActive(false) } }
@@ -151,7 +152,7 @@ internal object GeckoShop : ShopEngine {
             .locales(arrayOf("ar-SA", "ar", "en-US"))
             .contentBlocking(ContentBlocking.Settings.Builder()
                 // ads + analytics only: blocking more (fingerprinting / social) made SHEIN ask "are you human" more often
-                .antiTracking(ContentBlocking.AntiTracking.AD or ContentBlocking.AntiTracking.ANALYTIC)
+                .antiTracking(ContentBlocking.AntiTracking.NONE)   // SHEIN exactly as a normal browser sees it → far fewer "are you human" checks
                 .cookieBannerHandlingMode(ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT)
                 .build())
             .consoleOutput(false)
@@ -214,6 +215,7 @@ internal object GeckoShop : ShopEngine {
                 if (url.startsWith("https")) SheinWeb.lastUrl = url
             }
             override fun onProgressChange(session: GeckoSession, progress: Int) { events.onProgress(progress) }
+            override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) { saved = sessionState }
         }
         contentDelegate = object : GeckoSession.ContentDelegate {
             override fun onFirstContentfulPaint(session: GeckoSession) { painted = true; events.onPainted() }
@@ -255,7 +257,7 @@ internal object GeckoShop : ShopEngine {
         }
         open(runtime(ctx))
         attach(this)
-        loadUri(url)
+        saved?.let { restoreState(it) } ?: loadUri(url)
     }
 
     private fun copyToFile(uri: Uri): Uri? = runCatching {

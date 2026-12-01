@@ -84,7 +84,10 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
 
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
-    fun fromDrawer(route: String) { scope.launch { drawer.close() }; nav.navigate(route) { launchSingleTop = true } }
+    fun fromDrawer(route: String) {
+        scope.launch { drawer.close() }
+        nav.navigate(route) { launchSingleTop = true; if (route.startsWith("category/")) popUpTo("category/{c}") { inclusive = true } }
+    }
 
     // open SHEIN quietly in the background shortly after start, so the SHEIN tab shows instantly
     val appCtx = androidx.compose.ui.platform.LocalContext.current
@@ -99,7 +102,7 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
 
     ModalNavigationDrawer(
         drawerState = drawer,
-        gesturesEnabled = drawer.isOpen || current == "home",
+        gesturesEnabled = drawer.isOpen || current == "home" || current == "deals" || current == "category/{c}",
         drawerContent = {
             ModalDrawerSheet {
                 com.dealsmasr.app.ui.browse.AppDrawerContent(
@@ -144,7 +147,8 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
             composable("category/{c}") { e ->
                 com.dealsmasr.app.ui.browse.CategoryScreen(java.net.URLDecoder.decode(e.arguments?.getString("c").orEmpty(), "UTF-8"),
                     onBack = { nav.popBackStack() }, onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") },
-                    onOpenCategory = { nav.navigate("category/${URLEncoder.encode(it, "UTF-8")}") { popUpTo("category/{c}") { inclusive = true } } })
+                    onOpenCategory = { nav.navigate("category/${URLEncoder.encode(it, "UTF-8")}") { popUpTo("category/{c}") { inclusive = true } } },
+                    onMenu = { scope.launch { drawer.open() } })
             }
             composable("crazy?f={f}", arguments = listOf(navArgument("f") { type = NavType.IntType; defaultValue = 0 })) { e ->
                 com.dealsmasr.app.ui.browse.CrazyDealsScreen(e.arguments?.getInt("f") ?: 0, onBack = { nav.popBackStack() })
@@ -155,6 +159,7 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
                     initialTier = e.arguments?.getString("tier")?.ifBlank { null },
                     onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") },
                     onSettings = { nav.navigate("settings") },
+                    onMenu = { scope.launch { drawer.open() } },
                 )
             }
             composable("search?q={q}", arguments = listOf(navArgument("q") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->

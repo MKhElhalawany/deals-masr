@@ -1,5 +1,6 @@
 package com.dealsmasr.app.ui.browse
 
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Close
@@ -188,7 +189,7 @@ fun AppDrawerContent(onCategory: (String) -> Unit, onFavorites: () -> Unit, onSe
             if (open == main) {
                 TextButton(onClick = { onCategory(main) }, modifier = Modifier.padding(start = 48.dp)) { Text("كل $main") }
                 subs.forEach { sub ->
-                    TextButton(onClick = { onCategory("$main/$sub") }, modifier = Modifier.padding(start = 48.dp)) { Text(sub) }
+                    TextButton(onClick = { onCategory("$main/$sub") }, modifier = Modifier.padding(start = 48.dp)) { Text("${SUB_EMOJI[sub] ?: "•"}  $sub") }
                 }
             }
         }
@@ -340,7 +341,7 @@ val TYPE_FILTERS: Map<String, List<Pair<String, List<String>>>> = mapOf(
 
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> Unit, onOpenCategory: (String) -> Unit = {}) {
+fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> Unit, onOpenCategory: (String) -> Unit = {}, onMenu: () -> Unit = {}) {
     val c = appContainer()
     val scope = rememberCoroutineScope()
     val favs by c.deals.favoriteIds.collectAsState(initial = emptyList())
@@ -396,7 +397,12 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                 Spacer(Modifier.size(10.dp))
                 Text(main, fontWeight = FontWeight.Black)
             }
-        }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
+        }, navigationIcon = {
+            Row {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") }
+                IconButton(onClick = onMenu) { Icon(Icons.Outlined.Menu, "الأقسام") }   // all departments + their sections
+            }
+        })
     }) { pad ->
         Column(Modifier.padding(pad)) {
             // other departments, one tap away
@@ -423,6 +429,14 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                 "🔎 بندوّر كمان على: " + groups!!.flatten().filter { !it.equals(applied, true) }.take(6).joinToString("، "),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp), maxLines = 1)
+            if (subs.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                item { androidx.compose.material3.FilterChip(selected = sub == null, onClick = { sub = null }, label = { Text("كل $main") }) }
+                items(subs.size) { i -> val x = subs[i]
+                    androidx.compose.material3.FilterChip(selected = sub == x, onClick = { sub = x },
+                        leadingIcon = { Text(SUB_EMOJI[x] ?: "") }, label = { Text(x) })
+                }
+            }
             Box(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize()) {
                     if (types.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
@@ -434,12 +448,6 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                     }
                     androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            // the sub-sections open from the side (they used to take a whole column of the screen)
-                            androidx.compose.material3.FilterChip(selected = true, onClick = { railOpen = true },
-                                leadingIcon = { Text(sub?.let { SUB_EMOJI[it] } ?: "📂") },
-                                label = { Text(if (sub == null) "الأقسام" else sub!!, fontWeight = FontWeight.Bold) })
-                        }
                         item {
                             androidx.compose.material3.FilterChip(selected = activeFilters > 0, onClick = { filters = true },
                                 leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) },
@@ -470,18 +478,6 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                                 LaunchedEffect(items.size) { if (!loading) load() }
                                 Text("بنحمّل كمان…", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
-                        }
-                    }
-                }
-                // side panel with the sub-sections
-                if (railOpen) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable { railOpen = false })
-                androidx.compose.animation.AnimatedVisibility(railOpen, enter = androidx.compose.animation.slideInHorizontally { -it },
-                    exit = androidx.compose.animation.slideOutHorizontally { -it }) {
-                    androidx.compose.material3.Surface(Modifier.width(120.dp).fillMaxHeight(), tonalElevation = 4.dp, shadowElevation = 12.dp) {
-                        LazyColumn(contentPadding = PaddingValues(vertical = 6.dp)) {
-                            item { Text("الأقسام", fontWeight = FontWeight.Black, modifier = Modifier.padding(12.dp), color = accent) }
-                            item { RailItem("🏷️", "الكل", sub == null, accent) { sub = null; railOpen = false } }
-                            items(subs) { s -> RailItem(SUB_EMOJI[s] ?: "•", s, sub == s, accent) { sub = s; railOpen = false } }
                         }
                     }
                 }

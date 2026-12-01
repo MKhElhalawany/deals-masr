@@ -205,6 +205,7 @@ create trigger call_scan after insert or update of status on public.orders for e
         S.sql(ref, f"select cron.schedule('{name}', '{when}', $c$select app_private.call_scan('{{\"job\":\"telegram\",\"channel\":\"{ch}\"}}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('categorize-deals', '*/5 * * * *', $c$select public.categorize_by_keywords(5000)$c$)")
     S.sql(ref, "select cron.schedule('compact-price-history', '17 1 * * *', $c$select public.compact_price_history(90)$c$)")
+    S.sql(ref, "select cron.schedule('expire-stale-deals', '7 * * * *', $c$select public.expire_stale_deals()$c$)")   # deals that stopped being news disappear
     jobs = S.sql(ref, "select jobname, schedule from cron.job where jobname like 'scan-%' order by 1") or []
     print("cron jobs:", ", ".join(f"{j['jobname']} ({j['schedule']})" for j in jobs))
 

@@ -1,5 +1,6 @@
 package com.dealsmasr.app.ui.deals
 
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,7 +54,7 @@ val STORES = listOf("amazon" to "أمازون", "noon" to "نون", "townteam" t
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (String) -> Unit, onSettings: () -> Unit) {
+fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (String) -> Unit, onSettings: () -> Unit, onMenu: () -> Unit = {}) {
     val vm = appViewModel { DealsViewModel(it.deals, it.settings) }
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshIfStale() }
@@ -80,6 +81,7 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
     Scaffold(topBar = {
         TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             title = { Text("العروض") },
+            navigationIcon = { IconButton(onClick = onMenu) { Icon(androidx.compose.material.icons.Icons.Outlined.Menu, "الأقسام") } },
             actions = {
                 Box {
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "ترتيب") }
