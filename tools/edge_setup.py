@@ -40,7 +40,7 @@ def q(s: str) -> str:
 def telegram_owner_chat(ref: str) -> str:
     """The owner's Telegram chat with the orders bot. Given as TELEGRAM_OWNER_CHAT, or found once from the bot's
     messages (the owner sends /start to the new bot) and kept in Vault, because Telegram forgets messages after a day."""
-    token = os.environ.get("TELEGRAM_BOT_TOKEN", "TELEGRAM_DEALS_BOT_TOKEN", "").strip()
+    token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     if not token:
         print("TELEGRAM_BOT_TOKEN: not set (orders bot off)")
         return ""
@@ -96,7 +96,7 @@ def main():
         print(f"::add-mask::{gk}", flush=True)
         fsecrets.append({"name": "GEMINI_API_KEY", "value": gk})
     print(f"Gemini key: {'present ✓' if gk else 'MISSING (add the GEMINI_API_KEY secret on GitHub)'}")
-    for name in ("GOOGLE_CSE_KEY", "GOOGLE_CSE_CX", "CALLMEBOT_APIKEY", "OWNER_WHATSAPP", "TELEGRAM_BOT_TOKEN", "SERPER_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY"):   # optional: free Google web search (100/day) for price comparison
+    for name in ("GOOGLE_CSE_KEY", "GOOGLE_CSE_CX", "CALLMEBOT_APIKEY", "OWNER_WHATSAPP", "TELEGRAM_BOT_TOKEN", "TELEGRAM_DEALS_BOT_TOKEN", "SERPER_API_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY"):   # optional: free Google web search (100/day) for price comparison
         v = os.environ.get(name, "").strip()
         if v:
             fsecrets.append({"name": name, "value": v})

@@ -54,6 +54,13 @@ class DealsApp : Application(), coil.ImageLoaderFactory {
         // each of them too. Only the app's main process sets up the app (database, notifications, …) — doing it in
         // the helpers crashed them (and the app) and left SHEIN stuck loading.
         if (!isMainProcess()) return
+        // any crash: keep its first lines, send them to our server on the next start (to fix it quickly)
+        val crashPrefs = getSharedPreferences("crash", MODE_PRIVATE)
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { crashPrefs.edit().putString("last", (android.util.Log.getStackTraceString(e)).take(1500)).commit() }
+            previous?.uncaughtException(t, e)
+        }
         com.dealsmasr.app.ui.i18n.MlTranslate.init(this)
         container = AppContainer(this)
         Notifier.createChannels(this)
@@ -61,6 +68,18 @@ class DealsApp : Application(), coil.ImageLoaderFactory {
         // Push (FCM): register this phone + subscribe to the user's discount threshold whenever login/settings change.
         val c = container
         c.auth.beforeSignOut = { com.dealsmasr.app.push.Push.unregister(this, c.supabase) }
+        crashPrefs.getString("last", null)?.let { trace ->
+            c.appScope.launch {
+                runCatching {
+                    c.supabase.fn("api", kotlinx.serialization.json.buildJsonObject {
+                        put("action", kotlinx.serialization.json.JsonPrimitive("client_log")); put("app", kotlinx.serialization.json.JsonPrimitive(BuildConfig.VERSION_NAME))
+                        put("logs", kotlinx.serialization.json.buildJsonArray { add(kotlinx.serialization.json.buildJsonObject {
+                            put("kind", kotlinx.serialization.json.JsonPrimitive("app_crash")); put("message", kotlinx.serialization.json.JsonPrimitive(trace)) }) })
+                    })
+                    crashPrefs.edit().remove("last").apply()
+                }
+            }
+        }
         c.appScope.launch {
             combine(c.auth.state, c.settings.settings.map { it.notificationsEnabled to it.notifyMinPct }.distinctUntilChanged()) { a, n -> a to n }
                 .collect { (a, _) -> if (a is com.dealsmasr.app.data.auth.AuthState.SignedIn) com.dealsmasr.app.push.Push.sync(this@DealsApp) }

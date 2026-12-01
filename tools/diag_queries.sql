@@ -12,7 +12,7 @@ select left(title, 60) as t, current_price as p, original_price as o, typical_lo
 select left(title, 50) as t, current_price as p, original_price as o, typical_high as hi, category from public.deals where audit_status = 'ok' order by audited_at desc limit 12;
 select kind, left(message, 160) as msg, url, count(*), max(at) from public.client_logs where at > now() - interval '2 days' group by 1,2,3 order by 5 desc limit 40;
 select left(message, 600), at from public.client_logs where message like 'Access to fetch%cmc%' order by at desc limit 2;
-select kind, message, at from public.client_logs where kind in ('engine_timeout','engine','engine_fail','engine_ext','auto_reload','cmc_proxy','cmc_proxy_err','empty_list','webview','permission','camera_denied','renderer_gone','load_error') order by at desc limit 10;
+select kind, message, at from public.client_logs where kind in ('file_prompt','file_answer','file_confirm','app_crash','engine_start_fail','engine_timeout','engine','engine_fail','engine_ext','auto_reload','cmc_proxy','cmc_proxy_err','empty_list','webview','permission','camera_denied','renderer_gone','load_error') order by at desc limit 10;
 select kind, left(message,300), at from public.client_logs where kind in ('blocked_nav') order by at desc limit 10;
 select j.jobname, d.status, left(d.return_message, 200) as msg, d.start_time from cron.job_run_details d join cron.job j using (jobid) where j.jobname = 'expire-old-discounts' order by d.start_time desc limit 3;
 select store_id, count(*) filter (where active) as active, count(*) filter (where active and deal_since < now() - interval '5 days') as old5, count(*) filter (where stale_price is not null) as stale from public.deals group by 1;

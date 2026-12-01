@@ -378,7 +378,11 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     }
     // SHEIN's own photo search asking for a photo → camera or gallery (our sheet), the photo goes to SHEIN itself
     var chooseSheet by remember { mutableStateOf(false) }
-    fun answer(uris: Array<Uri>?) { fileAnswer?.invoke(uris); fileAnswer = null; chooseSheet = false }
+    var picking by remember { mutableStateOf(false) }   // camera / gallery is open: closing our sheet must not cancel SHEIN's request
+    fun answer(uris: Array<Uri>?) {
+        SheinWeb.log("file_answer", if (uris.isNullOrEmpty()) "none" else "photo")
+        picking = false; fileAnswer?.invoke(uris); fileAnswer = null; chooseSheet = false
+    }
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> answer(uri?.let { arrayOf(it) }) }
     var shotUri by remember { mutableStateOf<Uri?>(null) }
     val shot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> answer(if (ok) shotUri?.let { arrayOf(it) } else null) }
@@ -412,7 +416,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             val p = product
             if (p != null && !p.needSize && p.retailSar != null) { showPrice = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
         }
-        engine.events.onFile = { ans -> fileAnswer?.invoke(null); fileAnswer = ans; chooseSheet = true }
+        engine.events.onFile = { ans -> SheinWeb.log("file_prompt", "shein asked for a photo"); fileAnswer?.invoke(null); fileAnswer = ans; picking = false; chooseSheet = true }
         engine.events.onCamera = { ans ->
             if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED) ans(true)
@@ -723,20 +727,21 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     }
 
     if (chooseSheet) {
-        ModalBottomSheet(onDismissRequest = { answer(null) }) {
+        ModalBottomSheet(onDismissRequest = { if (!picking) answer(null) else chooseSheet = false }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("📷 صورة للبحث في شي إن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                 Text("شي إن هتدوّر بالصورة نفسها وتطلعلك نفس القطعة.", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = {
+                    picking = true; chooseSheet = false
                     if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
                         android.content.pm.PackageManager.PERMISSION_GRANTED) shootForShein() else camForShot.launch(android.Manifest.permission.CAMERA)
                 }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = INDIGO, contentColor = Color.White)) {
                     Icon(Icons.Outlined.CameraAlt, null); Spacer(Modifier.width(8.dp)); Text("صوّر المنتج", fontWeight = FontWeight.Bold)
                 }
-                OutlinedButton(onClick = { chooser.launch("image/*") }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
+                OutlinedButton(onClick = { picking = true; chooseSheet = false; chooser.launch("image/*") }, Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Outlined.Image, null); Spacer(Modifier.width(8.dp)); Text("اختار صورة من المعرض", fontWeight = FontWeight.Bold)
                 }
             }

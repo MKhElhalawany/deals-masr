@@ -178,7 +178,7 @@ private fun PlacePicker(label: String, value: String, options: List<String>, ena
         OutlinedTextField(value, { onPick(it); open = true }, Modifier.fillMaxWidth().menuAnchor(androidx.compose.material3.MenuAnchorType.PrimaryEditable),
             label = { Text(label) }, singleLine = true, enabled = enabled,
             trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(open) })
-        androidx.compose.material3.ExposedDropdownMenu(open && enabled && shown.isNotEmpty(), { open = false }) {
+        ExposedDropdownMenu(open && enabled && shown.isNotEmpty(), { open = false }) {
             shown.forEach { o -> androidx.compose.material3.DropdownMenuItem({ Text(o) }, { onPick(o); open = false }) }
         }
     }

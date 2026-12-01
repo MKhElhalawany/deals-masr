@@ -138,6 +138,13 @@ internal object GeckoShop : ShopEngine {
         if (broken) return false
         val prefs = ctx.getSharedPreferences("shop_engine", Context.MODE_PRIVATE)
         if (prefs.getBoolean("broken", false)) return false
+        // the app died while the engine was starting last time → count it; after 2 such starts use Android's browser
+        if (runtime == null && prefs.getBoolean("starting", false)) {
+            val n = prefs.getInt("start_fails", 0) + 1
+            prefs.edit().putInt("start_fails", n).putBoolean("starting", false).apply()
+            SheinWeb.log("engine_start_fail", "count=$n")
+            if (n >= 2) { prefs.edit().putBoolean("broken", true).apply(); return false }
+        }
         return android.os.Process.is64Bit() && android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")
     }
 
@@ -147,7 +154,13 @@ internal object GeckoShop : ShopEngine {
         SheinWeb.log("engine_fail", t.toString().take(300))
     }
 
-    private fun runtime(ctx: Context): GeckoRuntime = runtime ?: GeckoRuntime.create(ctx.applicationContext,
+    private fun started(ctx: Context) =
+        ctx.getSharedPreferences("shop_engine", Context.MODE_PRIVATE).edit().putBoolean("starting", false).putInt("start_fails", 0).apply()
+
+    private fun runtime(ctx: Context): GeckoRuntime = runtime ?: run {
+        ctx.getSharedPreferences("shop_engine", Context.MODE_PRIVATE).edit().putBoolean("starting", true).commit()
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ started(ctx) }, 20_000)   // alive 20 s → it's fine
+        GeckoRuntime.create(ctx.applicationContext,
         GeckoRuntimeSettings.Builder()
             .locales(arrayOf("ar-SA", "ar", "en-US"))
             .contentBlocking(ContentBlocking.Settings.Builder()
@@ -163,7 +176,7 @@ internal object GeckoShop : ShopEngine {
         rt.webExtensionController.ensureBuiltIn("resource://android/assets/dmext/", "shop@dealsmasr.app").accept(
             { e -> ext = e; session?.let { s -> attach(s) } },
             { t -> SheinWeb.log("engine_ext", t.toString().take(300)) })
-    }
+    } }
 
     private val portDelegate = object : WebExtension.PortDelegate {
         override fun onPortMessage(message: Any, port: WebExtension.Port) {
@@ -218,7 +231,7 @@ internal object GeckoShop : ShopEngine {
             override fun onSessionStateChange(session: GeckoSession, sessionState: GeckoSession.SessionState) { saved = sessionState }
         }
         contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onFirstContentfulPaint(session: GeckoSession) { painted = true; events.onPainted() }
+            override fun onFirstContentfulPaint(session: GeckoSession) { painted = true; events.onPainted(); wrap?.let { started(it) } }
             override fun onCrash(session: GeckoSession) { SheinWeb.log("renderer_gone", "gecko crash $url"); restart() }
             override fun onKill(session: GeckoSession) { SheinWeb.log("renderer_gone", "gecko killed $url"); restart() }
         }
@@ -226,8 +239,16 @@ internal object GeckoShop : ShopEngine {
             override fun onFilePrompt(session: GeckoSession, prompt: GeckoSession.PromptDelegate.FilePrompt): GeckoResult<GeckoSession.PromptDelegate.PromptResponse>? {
                 val r = GeckoResult<GeckoSession.PromptDelegate.PromptResponse>()
                 events.onFile { uris ->
-                    val f = uris?.firstOrNull()?.let { copyToFile(it) }
-                    r.complete(if (f == null) prompt.dismiss() else prompt.confirm(ctx.applicationContext, f))
+                    val src = uris?.firstOrNull()
+                    if (src == null) { r.complete(prompt.dismiss()); return@onFile }
+                    // copy the photo off the main thread, then hand it to SHEIN's page (the page waits for this answer)
+                    Thread {
+                        val f = copyToFile(src)
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            SheinWeb.log("file_confirm", if (f == null) "copy failed" else "ok")
+                            r.complete(if (f == null) prompt.dismiss() else prompt.confirm(ctx.applicationContext, f))
+                        }
+                    }.start()
                 }
                 return r
             }
