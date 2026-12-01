@@ -7,6 +7,7 @@ set -u
 # Second approval (2026-11-25, owner: "any solution, even the user's phone, for Jumia only"): assist/JumiaWebView.kt
 # opens one server-queued Jumia page in an invisible WebView to read its product grid. It is excluded below, Jumia only.
 # Third approval (2026-11-25, owner: SHEIN section browsed "from the web, from the phone"): ui/shein/SheinStoreScreen.kt
+# 2026-12-01 (owner): the same SHEIN tab on its own built-in browser engine — ui/shein/ShopEngine.kt (reads only the page the customer has open).
 # shows SHEIN Saudi in a visible in-app browser the user navigates; it reads only the open product's price/size/colour.
 cd "$(dirname "$0")/../android/app/src/main"
 patterns=(
@@ -16,7 +17,7 @@ patterns=(
 )
 fail=0
 for p in "${patterns[@]}"; do
-  if hits=$(grep -rnE "$p" . 2>/dev/null | grep -vE '^\./java/com/dealsmasr/app/(assist/JumiaWebView|ui/shein/SheinStoreScreen)\.kt:'); then
+  if hits=$(grep -rnE "$p" . 2>/dev/null | grep -vE '^\./java/com/dealsmasr/app/(assist/JumiaWebView|ui/shein/SheinStoreScreen|ui/shein/ShopEngine)\.kt:'); then
     echo "::error::Device-side scraping is not allowed (pattern '$p'):"; echo "$hits"; fail=1
   fi
 done

@@ -1,0 +1,71 @@
+// Reads SHEIN's page for عروض مصر (never changes it). Shared by both in-app browsers.
+// __dmRead(): product / price / chosen options as JSON text.  __dmPick(): presses SHEIN's «انقر للشراء» or shows the sizes.
+function __dmRead(){
+return (function(){
+  var D=document;
+  if(!window.__dmL&&window.DMCAM){window.__dmL=1;D.addEventListener('click',function(e){var t=e.target;
+    for(var i=0;i<6&&t&&t.getAttribute;i++,t=t.parentElement){var c=String((t.className&&t.className.baseVal!==undefined)?t.className.baseVal:(t.className||''));
+      var tx=(t.textContent||'').trim();
+      if(tx.length<40&&/(أضف إلى|أضف الى|اضف الى|اضف إلى|Add to (Bag|Cart))/i.test(tx)&&window.__dmReady){e.preventDefault();e.stopPropagation();DMCAM.add();return;}}},true);}
+  function n(s){return String(s).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/٫/g,'.').replace(/,/g,'');}
+  function vis(e){var r=e.getBoundingClientRect();return r.width>40&&r.height>60&&r.bottom>0&&r.top<innerHeight;}
+  var u=location.href, PR='[class*="price"],[class*="Price"]';
+  // SHEIN's own option drawer ("انقر للشراء", choose size) when it is open on screen
+  var root=null, ds=D.querySelectorAll('[class*="drawer"],[class*="Drawer"],[class*="popup"],[class*="Popup"],[class*="quick-add"],[class*="quickAdd"],[class*="QuickAdd"],[role="dialog"]');
+  for(var i=ds.length-1;i>=0;i--){var d=ds[i];if(d.textContent.length<8000&&vis(d)&&d.querySelector(PR)&&/\d/.test(d.textContent)){root=d;break;}}
+  var m=u.match(/-p-(\d{5,})/)||u.match(/goods_id=(\d{5,})/)||u.match(/\/goods\/(\d{5,})/), href=u;
+  if(root){var a=root.querySelector('a[href*="-p-"]');if(a){var mm=a.href.match(/-p-(\d{5,})/);if(mm){m=mm;href=a.href;}}}
+  if(!m){
+    window.__dmReady=false;
+    // whole bag (shared cart): SHEIN's "retail price" total — never on search / list pages
+    if(!/pdsearch|-c-\d|-sc-\d|imgsearch|daily-new|\/(ar\/?)?$/.test(u.split('?')[0])){var bt=(D.body&&D.body.textContent)||'';
+      var bm=bt.match(/(سعر التجزئة|Retail Price)[^\d٠-٩]{0,20}([\d٠-٩][\d٠-٩.,٫]*)/);
+      if(bm)return JSON.stringify({page:'product',bag:true,gid:'bag',url:u.split('#')[0],title:'باج شي إن',image:'',retail:parseFloat(n(bm[2])),egp:/(EGP|ج\.?\s?م)/.test(bt.slice(0,3000)),cur:bm[0],qty:1});}
+    var p0=D.querySelector(PR), its=D.querySelectorAll('a[href*="-p-"],[data-goods-id],[class*="product-card"],[class*="goods-item"]').length, api='';
+    if(!its&&window.performance){api=performance.getEntriesByType('resource').filter(function(e){return /fetch|xmlhttp/.test(e.initiatorType)}).slice(-10)
+      .map(function(e){return e.name.split('?')[0].replace(/^https:\/\//,'').slice(-55)+':'+(e.responseStatus||0)}).join(' | ');}
+    return JSON.stringify({page:'list',cur:p0?p0.textContent.slice(0,30):'',items:its,url:u,len:((D.body&&D.body.textContent)||'').length,api:api});
+  }
+  var R=root||D, gid=m[1], retail=null, cur='';
+  // the product's price block = the first price there; its HIGHEST amount is the regular price (not sale / coupon)
+  var pe=Array.prototype.find.call(R.querySelectorAll(PR),function(e){return /\d/.test(e.textContent)&&e.textContent.length<120;});
+  if(pe){var box=pe;for(var k=0;k<4&&box.parentElement&&box.parentElement.textContent.length<220;k++)box=box.parentElement;
+    cur=box.textContent;var txt=n(cur).replace(/\d+(\.\d+)?\s*%/g,' ').replace(/\d+(\.\d+)?\s*[kK+]/g,' ');
+    var nums=(txt.match(/\d+(?:\.\d+)?/g)||[]).map(parseFloat).filter(function(v){return v>=1&&v<100000;});
+    if(nums.length)retail=Math.max.apply(null,nums);}
+  if(!retail&&window.__dmGid!==gid){window.__dmGid=gid;var html=D.documentElement.innerHTML, j=html.indexOf('"goods_id":"'+gid+'"'); if(j<0)j=html.indexOf('"goods_id":'+gid);
+    if(j>=0){var seg=html.slice(j,j+20000), r=seg.match(/"retailPrice"\s*:\s*\{[^{}]*?"amount"\s*:\s*"?([\d.]+)"?[^{}]*?\}/);
+      if(r){retail=parseFloat(r[1]);var sy=r[0].match(/"amountWithSymbol"\s*:\s*"([^"]*)"/);if(sy)cur=sy[1];}}}
+  var startsFrom=/(تبدأ من|يبدأ من|ابتداء|From|Starting)/i.test(cur);
+  var opts=R.querySelectorAll('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"] [class*="item"],[class*="sale-attr"] li,[class*="product-intro__size"] [class*="radio"],[class*="size-item"]');
+  var picked1=Array.prototype.some.call(opts,function(o){return /active|selected|checked/i.test(String(o.className||''))||o.getAttribute('aria-checked')==='true';});
+  // "انقر للشراء" (click to buy) button on the page and no drawer open yet → the type must be chosen there first
+  var ctb=false;
+  if(!root){ctb=Array.prototype.some.call(D.querySelectorAll('button,[role="button"],[class*="btn"],[class*="Btn"]'),function(e){var t=(e.textContent||'').trim();
+    return t.length<30&&/(انقر للشراء|اضغط للشراء|Click to buy|Tap to buy|اختر الخيارات|Select options)/i.test(t)&&e.getBoundingClientRect().width>0;});}
+  var mustPick=(opts.length>1&&!picked1)||ctb;
+  var egp=/(EGP|ج\.?\s?م|جنيه|E£)/i.test(cur);
+  function picked(re){var el=Array.prototype.find.call(R.querySelectorAll('[class*="active"],[class*="selected"],[aria-checked="true"],[aria-selected="true"]'),
+    function(e){return re.test(String(e.className||''))||re.test(String((e.parentElement&&e.parentElement.className)||''))});
+    if(!el)return '';var im=el.querySelector('img');return ((im&&(im.alt||im.title))||el.getAttribute('aria-label')||el.title||el.textContent||'').trim().slice(0,40);}
+  var sizeBox=Array.prototype.find.call(R.querySelectorAll('[class*="size"]'),function(e){return e.children.length>2&&e.textContent.length<400&&/(^|\s)(XXS|XS|S|M|L|XL|XXL|\d{2})(\s|$)/.test(e.textContent);});
+  var size=picked(/size/i), color=picked(/colou?r/i);
+  var q=1, qi=R.querySelector('[class*="quantity"] input,[class*="Quantity"] input,[class*="qty"] input,input[type="number"]');
+  if(qi){var qv=parseInt(n(qi.value),10);if(qv>0&&qv<100)q=qv;}
+  else{var qe=Array.prototype.find.call(R.querySelectorAll('[class*="quantity"],[class*="Quantity"],[class*="qty"],[class*="stepper"],[class*="count-num"]'),function(e){return /^\s*[\d٠-٩]{1,2}\s*$/.test(e.textContent)});
+    if(qe){var qv2=parseInt(n(qe.textContent),10);if(qv2>0&&qv2<100)q=qv2;}}
+  var need=mustPick||(!!sizeBox&&!size)||startsFrom;
+  window.__dmReady=!need&&!!retail;
+  var t=(root&&((root.querySelector('[class*="name"],[class*="title"]')||{}).textContent))||(D.querySelector('h1')||{}).textContent||(D.querySelector('meta[property="og:title"]')||{}).content||'';
+  var img=(root&&((root.querySelector('img')||{}).src))||(D.querySelector('meta[property="og:image"]')||{}).content||'';
+  return JSON.stringify({page:'product',cur:String(cur).slice(0,30),gid:gid,url:href.split('#')[0],title:String(t).trim().slice(0,200),image:img,retail:retail,egp:egp,
+    size:size,color:color,needSize:need,ctb:ctb,drawer:!!root,qty:q});
+})();
+}
+function __dmPick(){
+return (function(){var c=Array.prototype.filter.call(document.querySelectorAll('button,[role="button"],a,div,span'),function(e){var t=(e.textContent||'').trim();
+  return t.length<30&&/(انقر للشراء|اضغط للشراء|Click to buy|Tap to buy|اختر الخيارات|Select options)/i.test(t)&&e.getBoundingClientRect().width>0;});
+ var b=c.find(function(e){return e.tagName==='BUTTON'})||c[c.length-1];if(b){b.click();return 'ctb';}
+ var s=document.querySelector('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"],[class*="sale-attr"],[class*="product-intro__size"],[class*="size-item"]');
+ if(s){s.scrollIntoView({block:'center',behavior:'smooth'});return 'scroll';}return 'none';})();
+}

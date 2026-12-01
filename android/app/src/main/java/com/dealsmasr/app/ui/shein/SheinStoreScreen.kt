@@ -133,85 +133,6 @@ internal fun toSaudi(url: String): String = runCatching {
     else u.buildUpon().authority("ar.shein.com").build().toString()
 }.getOrDefault(url)
 
-/**
- * Reads (never edits) the page the user is looking at. On a product page — or inside SHEIN's own "انقر للشراء" /
- * size drawer when it is open — returns the product, its regular (highest) price for the chosen option, the chosen
- * size / colour / quantity and whether an option still has to be picked. Cheap on purpose: it runs every 1.5 s.
- * Also listens (once) for taps on SHEIN's camera icon (→ our in-app photo search) and on SHEIN's "add to bag"
- * button when the price is ready (→ our Egyptian price instead of SHEIN's login).
- */
-private val READ_JS = """
-(function(){
-  var D=document;
-  if(!window.__dmL&&window.DMCAM){window.__dmL=1;D.addEventListener('click',function(e){var t=e.target;
-    for(var i=0;i<6&&t&&t.getAttribute;i++,t=t.parentElement){var c=String((t.className&&t.className.baseVal!==undefined)?t.className.baseVal:(t.className||''));
-      var tx=(t.textContent||'').trim();
-      if(tx.length<40&&/(أضف إلى|أضف الى|اضف الى|اضف إلى|Add to (Bag|Cart))/i.test(tx)&&window.__dmReady){e.preventDefault();e.stopPropagation();DMCAM.add();return;}}},true);}
-  function n(s){return String(s).replace(/[٠-٩]/g,function(d){return '٠١٢٣٤٥٦٧٨٩'.indexOf(d)}).replace(/٫/g,'.').replace(/,/g,'');}
-  function vis(e){var r=e.getBoundingClientRect();return r.width>40&&r.height>60&&r.bottom>0&&r.top<innerHeight;}
-  var u=location.href, PR='[class*="price"],[class*="Price"]';
-  // SHEIN's own option drawer ("انقر للشراء", choose size) when it is open on screen
-  var root=null, ds=D.querySelectorAll('[class*="drawer"],[class*="Drawer"],[class*="popup"],[class*="Popup"],[class*="quick-add"],[class*="quickAdd"],[class*="QuickAdd"],[role="dialog"]');
-  for(var i=ds.length-1;i>=0;i--){var d=ds[i];if(d.textContent.length<8000&&vis(d)&&d.querySelector(PR)&&/\d/.test(d.textContent)){root=d;break;}}
-  var m=u.match(/-p-(\d{5,})/)||u.match(/goods_id=(\d{5,})/)||u.match(/\/goods\/(\d{5,})/), href=u;
-  if(root){var a=root.querySelector('a[href*="-p-"]');if(a){var mm=a.href.match(/-p-(\d{5,})/);if(mm){m=mm;href=a.href;}}}
-  if(!m){
-    window.__dmReady=false;
-    // whole bag (shared cart): SHEIN's "retail price" total — never on search / list pages
-    if(!/pdsearch|-c-\d|-sc-\d|imgsearch|daily-new|\/(ar\/?)?$/.test(u.split('?')[0])){var bt=(D.body&&D.body.textContent)||'';
-      var bm=bt.match(/(سعر التجزئة|Retail Price)[^\d٠-٩]{0,20}([\d٠-٩][\d٠-٩.,٫]*)/);
-      if(bm)return JSON.stringify({page:'product',bag:true,gid:'bag',url:u.split('#')[0],title:'باج شي إن',image:'',retail:parseFloat(n(bm[2])),egp:/(EGP|ج\.?\s?م)/.test(bt.slice(0,3000)),cur:bm[0],qty:1});}
-    var p0=D.querySelector(PR), its=D.querySelectorAll('a[href*="-p-"],[data-goods-id],[class*="product-card"],[class*="goods-item"]').length, api='';
-    if(!its&&window.performance){api=performance.getEntriesByType('resource').filter(function(e){return /fetch|xmlhttp/.test(e.initiatorType)}).slice(-10)
-      .map(function(e){return e.name.split('?')[0].replace(/^https:\/\//,'').slice(-55)+':'+(e.responseStatus||0)}).join(' | ');}
-    return JSON.stringify({page:'list',cur:p0?p0.textContent.slice(0,30):'',items:its,url:u,len:((D.body&&D.body.textContent)||'').length,api:api});
-  }
-  var R=root||D, gid=m[1], retail=null, cur='';
-  // the product's price block = the first price there; its HIGHEST amount is the regular price (not sale / coupon)
-  var pe=Array.prototype.find.call(R.querySelectorAll(PR),function(e){return /\d/.test(e.textContent)&&e.textContent.length<120;});
-  if(pe){var box=pe;for(var k=0;k<4&&box.parentElement&&box.parentElement.textContent.length<220;k++)box=box.parentElement;
-    cur=box.textContent;var txt=n(cur).replace(/\d+(\.\d+)?\s*%/g,' ').replace(/\d+(\.\d+)?\s*[kK+]/g,' ');
-    var nums=(txt.match(/\d+(?:\.\d+)?/g)||[]).map(parseFloat).filter(function(v){return v>=1&&v<100000;});
-    if(nums.length)retail=Math.max.apply(null,nums);}
-  if(!retail&&window.__dmGid!==gid){window.__dmGid=gid;var html=D.documentElement.innerHTML, j=html.indexOf('"goods_id":"'+gid+'"'); if(j<0)j=html.indexOf('"goods_id":'+gid);
-    if(j>=0){var seg=html.slice(j,j+20000), r=seg.match(/"retailPrice"\s*:\s*\{[^{}]*?"amount"\s*:\s*"?([\d.]+)"?[^{}]*?\}/);
-      if(r){retail=parseFloat(r[1]);var sy=r[0].match(/"amountWithSymbol"\s*:\s*"([^"]*)"/);if(sy)cur=sy[1];}}}
-  var startsFrom=/(تبدأ من|يبدأ من|ابتداء|From|Starting)/i.test(cur);
-  var opts=R.querySelectorAll('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"] [class*="item"],[class*="sale-attr"] li,[class*="product-intro__size"] [class*="radio"],[class*="size-item"]');
-  var picked1=Array.prototype.some.call(opts,function(o){return /active|selected|checked/i.test(String(o.className||''))||o.getAttribute('aria-checked')==='true';});
-  // "انقر للشراء" (click to buy) button on the page and no drawer open yet → the type must be chosen there first
-  var ctb=false;
-  if(!root){ctb=Array.prototype.some.call(D.querySelectorAll('button,[role="button"],[class*="btn"],[class*="Btn"]'),function(e){var t=(e.textContent||'').trim();
-    return t.length<30&&/(انقر للشراء|اضغط للشراء|Click to buy|Tap to buy|اختر الخيارات|Select options)/i.test(t)&&e.getBoundingClientRect().width>0;});}
-  var mustPick=(opts.length>1&&!picked1)||ctb;
-  var egp=/(EGP|ج\.?\s?م|جنيه|E£)/i.test(cur);
-  function picked(re){var el=Array.prototype.find.call(R.querySelectorAll('[class*="active"],[class*="selected"],[aria-checked="true"],[aria-selected="true"]'),
-    function(e){return re.test(String(e.className||''))||re.test(String((e.parentElement&&e.parentElement.className)||''))});
-    if(!el)return '';var im=el.querySelector('img');return ((im&&(im.alt||im.title))||el.getAttribute('aria-label')||el.title||el.textContent||'').trim().slice(0,40);}
-  var sizeBox=Array.prototype.find.call(R.querySelectorAll('[class*="size"]'),function(e){return e.children.length>2&&e.textContent.length<400&&/(^|\s)(XXS|XS|S|M|L|XL|XXL|\d{2})(\s|$)/.test(e.textContent);});
-  var size=picked(/size/i), color=picked(/colou?r/i);
-  var q=1, qi=R.querySelector('[class*="quantity"] input,[class*="Quantity"] input,[class*="qty"] input,input[type="number"]');
-  if(qi){var qv=parseInt(n(qi.value),10);if(qv>0&&qv<100)q=qv;}
-  else{var qe=Array.prototype.find.call(R.querySelectorAll('[class*="quantity"],[class*="Quantity"],[class*="qty"],[class*="stepper"],[class*="count-num"]'),function(e){return /^\s*[\d٠-٩]{1,2}\s*$/.test(e.textContent)});
-    if(qe){var qv2=parseInt(n(qe.textContent),10);if(qv2>0&&qv2<100)q=qv2;}}
-  var need=mustPick||(!!sizeBox&&!size)||startsFrom;
-  window.__dmReady=!need&&!!retail;
-  var t=(root&&((root.querySelector('[class*="name"],[class*="title"]')||{}).textContent))||(D.querySelector('h1')||{}).textContent||(D.querySelector('meta[property="og:title"]')||{}).content||'';
-  var img=(root&&((root.querySelector('img')||{}).src))||(D.querySelector('meta[property="og:image"]')||{}).content||'';
-  return JSON.stringify({page:'product',cur:String(cur).slice(0,30),gid:gid,url:href.split('#')[0],title:String(t).trim().slice(0,200),image:img,retail:retail,egp:egp,
-    size:size,color:color,needSize:need,ctb:ctb,drawer:!!root,qty:q});
-})()
-""".trimIndent()
-
-/** "اختار دلوقتي": press SHEIN's own "انقر للشراء" button, or scroll to the size choices. */
-private val PICK_JS = """
-(function(){var c=Array.prototype.filter.call(document.querySelectorAll('button,[role="button"],a,div,span'),function(e){var t=(e.textContent||'').trim();
-  return t.length<30&&/(انقر للشراء|اضغط للشراء|Click to buy|Tap to buy|اختر الخيارات|Select options)/i.test(t)&&e.getBoundingClientRect().width>0;});
- var b=c.find(function(e){return e.tagName==='BUTTON'})||c[c.length-1];if(b){b.click();return 'ctb';}
- var s=document.querySelector('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"],[class*="sale-attr"],[class*="product-intro__size"],[class*="size-item"]');
- if(s){s.scrollIntoView({block:'center',behavior:'smooth'});return 'scroll';}return 'none';})()
-""".trimIndent()
-
 private data class PageProduct(val gid: String, val url: String, val title: String, val image: String?, val retailSar: Double?,
     val currencyOk: Boolean, val size: String, val color: String, val needSize: Boolean, val clickToBuy: Boolean = false,
     val drawer: Boolean = false, val qty: Int = 1, val bag: Boolean = false)
@@ -405,7 +326,8 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     var landing by rememberSaveable { mutableStateOf(!SheinWeb.landingSeen && initialUrl == null) }
     var loading by remember { mutableStateOf(false) }
     var progress by remember { mutableIntStateOf(0) }
-    var painted by remember { mutableStateOf(SheinWeb.painted) }
+    val engine = remember { ShopEngine.get(ctx) }
+    var painted by remember { mutableStateOf(engine.painted) }
     var product by remember { mutableStateOf<PageProduct?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     var otherCurrency by remember { mutableStateOf<String?>(null) }
@@ -418,7 +340,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     var pickPopup by remember { mutableStateOf<PageProduct?>(null) }
     var showPrice by remember { mutableStateOf(false) }
     var qtyFor by remember { mutableStateOf("" to 1) }   // quantity the customer set in our panel (per product)
-    var fileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    var fileAnswer by remember { mutableStateOf<((Array<Uri>?) -> Unit)?>(null) }
     val bump = remember { androidx.compose.animation.core.Animatable(1f) }
     val snack = remember { SnackbarHostState() }
 
@@ -428,7 +350,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
         scope.launch {
             run().fold({ (q, ar) ->
                 product = null
-                SheinWeb.get(ctx).loadUrl(searchUrl(q), AR_HEADERS)
+                engine.load(searchUrl(q))
                 snack.showSnackbar("📷 دي نتايج صورتك${if (ar.isNotBlank()) ": $ar" else ""}", duration = SnackbarDuration.Short)
             }, { message = it.message ?: "مقدرناش ندوّر بالصورة، جرب صورة أوضح" })
             photoBusy = false
@@ -450,7 +372,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
     }
     // SHEIN's own photo search asking for a photo → camera or gallery (our sheet), the photo goes to SHEIN itself
     var chooseSheet by remember { mutableStateOf(false) }
-    fun answer(uris: Array<Uri>?) { fileCallback?.onReceiveValue(uris); fileCallback = null; chooseSheet = false }
+    fun answer(uris: Array<Uri>?) { fileAnswer?.invoke(uris); fileAnswer = null; chooseSheet = false }
     val chooser = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> answer(uri?.let { arrayOf(it) }) }
     var shotUri by remember { mutableStateOf<Uri?>(null) }
     val shot = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> answer(if (ok) shotUri?.let { arrayOf(it) } else null) }
@@ -460,65 +382,40 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
         shotUri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
         shot.launch(shotUri!!)
     }
-    var pendingWebCam by remember { mutableStateOf<android.webkit.PermissionRequest?>(null) }
-    val camForShein = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        pendingWebCam?.let { r -> if (ok) r.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else r.deny() }
-        pendingWebCam = null
-    }
+    var pendingWebCam by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
+    val camForShein = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> pendingWebCam?.invoke(ok); pendingWebCam = null }
     val camForShot = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) shootForShein() else answer(null) }
 
-    val web = remember(generation) {
-        SheinWeb.get(ctx).apply {
-            webChromeClient = object : WebChromeClient() {
-                override fun onProgressChanged(view: WebView, p: Int) { progress = p }
-                override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
-                    fileCallback?.onReceiveValue(null); fileCallback = callback
-                    chooseSheet = true; return true
-                }
-                override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
-                    SheinWeb.log("permission", request.resources.joinToString() + " " + request.origin)
-                    val cam = request.resources.contains(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE)
-                    if (!cam || !(request.origin.host ?: "").endsWith("shein.com")) { request.deny(); return }
-                    if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED) request.grant(arrayOf(android.webkit.PermissionRequest.RESOURCE_VIDEO_CAPTURE))
-                    else { pendingWebCam = request; camForShein.launch(android.Manifest.permission.CAMERA) }
-                }
-                override fun onConsoleMessage(m: android.webkit.ConsoleMessage): Boolean {
-                    if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR) {
-                        SheinWeb.log("js_error", "${m.message()} @${m.sourceId().substringAfterLast('/')}:${m.lineNumber()}")
-                        val u = this@apply.url.orEmpty()
-                        if (Regex("ChunkLoadError|Loading (CSS )?chunk .* failed").containsMatchIn(m.message()) && SheinWeb.recovered != u) {
-                            SheinWeb.recovered = u; SheinWeb.log("auto_reload", "chunk failed $u"); this@apply.post { this@apply.reload() }
-                        }
-                    }
-                    return true
-                }
-            }
-        }
-    }
-    DisposableEffect(web) {
-        SheinWeb.onLoading = { loading = it; canBack = web.canGoBack() }
-        SheinWeb.onPainted = { painted = true }
-        SheinWeb.onGone = { generation++ }
-        SheinWeb.bridge.onCamera = { photoSheet = true }
-        SheinWeb.bridge.onAdd = {
+    val web = remember(generation) { engine.view(ctx) }
+    DisposableEffect(engine, generation) {
+        engine.events.onLoading = { loading = it; canBack = engine.canGoBack() }
+        engine.events.onProgress = { progress = it }
+        engine.events.onPainted = { painted = true }
+        engine.events.onGone = { generation++ }
+        engine.events.onAdd = {
             val p = product
             if (p != null && !p.needSize && p.retailSar != null) { showPrice = true; haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
         }
-        web.onResume()
+        engine.events.onFile = { ans -> fileAnswer?.invoke(null); fileAnswer = ans; chooseSheet = true }
+        engine.events.onCamera = { ans ->
+            if (androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CAMERA) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED) ans(true)
+            else { pendingWebCam = ans; camForShein.launch(android.Manifest.permission.CAMERA) }
+        }
+        engine.resume()
         onDispose {
-            web.onPause()   // SHEIN stops animating / playing while you're on another tab
-            SheinWeb.onLoading = {}; SheinWeb.onPainted = {}; SheinWeb.onGone = {}
+            engine.pause()   // SHEIN stops animating / playing while you're on another tab
+            engine.events.onLoading = {}; engine.events.onPainted = {}; engine.events.onGone = {}; engine.events.onProgress = {}
         }
     }
 
     // read the open product every 1.5 s (price after the size is chosen) + send diagnostics now and then
-    LaunchedEffect(web) {
+    LaunchedEffect(engine, generation) {
         var tick = 0
         var listUrl = ""; var listSince = 0L; var retried = ""
         while (true) {
-            web.evaluateJavascript(READ_JS) { r ->
-                val o = runCatching { c.api.json.parseToJsonElement(c.api.json.parseToJsonElement(r).jsonPrimitive.content).jsonObject }.getOrNull()
+            engine.read { r ->
+                val o = r?.let { runCatching { c.api.json.parseToJsonElement(it).jsonObject }.getOrNull() }
                 val p = o?.let { parse(it) }
                 // a results page that stays empty (white) → log it and reload it once
                 val lu = o?.get("url")?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -528,13 +425,13 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                     else if (items == 0 && System.currentTimeMillis() - listSince > 8000 && retried != lu) {
                         retried = lu
                         SheinWeb.log("empty_list", "len=${o["len"]?.jsonPrimitive?.contentOrNull} $lu api=${o["api"]?.jsonPrimitive?.contentOrNull}")
-                        web.reload()
+                        engine.reload()
                     }
                 }
                 if (p?.url != product?.url || p?.needSize != product?.needSize) showPrice = showPrice && p?.url == product?.url && p?.needSize == false
                 product = p
                 if (p != null && !p.needSize && pickPopup != null) pickPopup = null   // the user picked → close our hint
-                canBack = web.canGoBack()
+                canBack = engine.canGoBack()
                 val cur = o?.get("cur")?.jsonPrimitive?.contentOrNull.orEmpty()
                 otherCurrency = when {
                     cur.isBlank() || Regex("ر\\.?\\s?س|SR|SAR|﷼|⃁", RegexOption.IGNORE_CASE).containsMatchIn(cur) -> null
@@ -562,15 +459,15 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
         }
     }
     LaunchedEffect(initialUrl) {
-        if (initialUrl != null) { product = null; message = null; landing = false; web.loadUrl(toSaudi(initialUrl), AR_HEADERS) }
+        if (initialUrl != null) { product = null; message = null; landing = false; engine.load(toSaudi(initialUrl)) }
     }
-    fun openImageSearch() { product = null; message = null; landing = false; SheinWeb.landingSeen = true; web.loadUrl(IMGSEARCH, AR_HEADERS) }
+    fun openImageSearch() { product = null; message = null; landing = false; SheinWeb.landingSeen = true; engine.load(IMGSEARCH) }
     LaunchedEffect(message) { if (message != null) { delay(6000); message = null } }
-    BackHandler(enabled = !landing && canBack) { web.goBack() }
+    BackHandler(enabled = !landing && canBack) { engine.back() }
 
     fun pasteLink() {
         val u = clipboard.getText()?.text?.let { SheinLink.firstUrl(it) }
-        if (u != null && SheinLink.isSheinUrl(u)) { product = null; message = null; landing = false; web.loadUrl(toSaudi(u), AR_HEADERS) }
+        if (u != null && SheinLink.isSheinUrl(u)) { product = null; message = null; landing = false; engine.load(toSaudi(u)) }
         else message = "انسخ لينك منتج أو باج من شي إن الأول، وبعدين دوس «الصق لينك»"
     }
 
@@ -579,10 +476,10 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
             // ── our slim bar: back · home · title · photo search · cart · more (nothing floats over SHEIN's page)
             Surface(color = INDIGO, shadowElevation = 4.dp) {
                 Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { web.goBack() }, enabled = canBack) {
+                    IconButton(onClick = { engine.back() }, enabled = canBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع", tint = if (canBack) Color.White else Color.White.copy(alpha = 0.3f))
                     }
-                    IconButton(onClick = { product = null; web.loadUrl(SHEIN_SA, AR_HEADERS) }) { Icon(Icons.Outlined.Home, "رئيسية شي إن", tint = Color.White) }
+                    IconButton(onClick = { product = null; engine.load(SHEIN_SA) }) { Icon(Icons.Outlined.Home, "رئيسية شي إن", tint = Color.White) }
                     Column(Modifier.weight(1f)) {
                         Text("SHEIN السعودية", color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleSmall)
                         Text("لحد باب بيتك في مصر", color = Color.White.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall)
@@ -605,7 +502,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                                 leadingIcon = { Icon(Icons.Outlined.Image, null) })
                             DropdownMenuItem({ Text("إزاي أطلب؟") }, { menu = false; landing = true },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, null) })
-                            DropdownMenuItem({ Text("تحديث الصفحة") }, { menu = false; web.reload() },
+                            DropdownMenuItem({ Text("تحديث الصفحة") }, { menu = false; engine.reload() },
                                 leadingIcon = { Icon(Icons.Outlined.Refresh, null) })
                         }
                     }
@@ -629,7 +526,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                AndroidView({ (web.parent as? ViewGroup)?.removeView(web); web }, Modifier.fillMaxSize())
+                androidx.compose.runtime.key(generation) { AndroidView({ web.detach() }, Modifier.fillMaxSize()) }
                 // branded placeholder until SHEIN draws its first page (instead of a white screen)
                 androidx.compose.animation.AnimatedVisibility(visible = !painted, enter = fadeIn(), exit = fadeOut()) { SheinSplash() }
                 if (photoBusy) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)), contentAlignment = Alignment.Center) {
@@ -736,7 +633,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                 else "السعر بيتغير حسب المقاس واللون والعدد. اختارهم من صفحة شي إن الأول، وبعدين دوس «🇪🇬 اعرض السعر بالمصري» تاني — هنحسبلك السعر النهائي بالظبط.")
             },
             confirmButton = {
-                Button(onClick = { pickPopup = null; web.evaluateJavascript(PICK_JS, null) }, shape = RoundedCornerShape(14.dp)) {
+                Button(onClick = { pickPopup = null; engine.pick() }, shape = RoundedCornerShape(14.dp)) {
                     Text(if (p.clickToBuy) "👆 افتح «انقر للشراء»" else "👇 وريني الاختيارات")
                 }
             },
