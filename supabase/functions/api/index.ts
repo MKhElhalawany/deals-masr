@@ -279,6 +279,33 @@ async function expand(b: any) {
   return { groups };
 }
 
+// ───────── restaurants: hotline + menu / offers pages for a chain (Google Egypt via Serper, cached 24 h; links only, no scraping)
+const restInfoCache = new Map<string, { at: number; v: unknown }>();
+async function restaurantInfo(b: any) {
+  const name = String(b.name ?? "").trim().slice(0, 60);
+  if (name.length < 2) return { error: "اسم المطعم ناقص" };
+  const c = restInfoCache.get(name);
+  if (c && Date.now() - c.at < 24 * 3600_000) return c.v;
+  const key = Deno.env.get("SERPER_API_KEY");
+  if (!key) return { hotline: null, links: [] };
+  const call = (q: string) => fetch("https://google.serper.dev/search", { method: "POST", signal: AbortSignal.timeout(7000),
+    headers: { "X-API-KEY": key, "Content-Type": "application/json" }, body: JSON.stringify({ q, gl: "eg", hl: "ar", num: 10 }) })
+    .then((x) => x.ok ? x.json() : null).catch(() => null);
+  const [menu, offers] = await Promise.all([call(`${name} منيو أسعار رقم الخط الساخن`), call(`${name} عروض`)]);
+  const items: any[] = [...(menu?.organic ?? []), ...(offers?.organic ?? [])];
+  const kg = menu?.knowledgeGraph ?? {};
+  const text = items.map((o) => `${o.title ?? ""} ${o.snippet ?? ""}`).join(" ") + " " + JSON.stringify(kg);
+  const hotline = (text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).match(/(?<!\d)(1[5-9]\d{3})(?!\d)/) ?? [])[1] ?? null;
+  const seen = new Set<string>();
+  const links = items.filter((o) => typeof o.link === "string" && o.link.startsWith("https://") && !seen.has(o.link) && seen.add(o.link) &&
+      !/facebook\.com\/(sharer|login)|youtube|tiktok/.test(o.link))
+    .slice(0, 10).map((o) => ({ title: String(o.title ?? "").slice(0, 90), url: o.link, snippet: String(o.snippet ?? "").slice(0, 160) }));
+  const v = { hotline, links, phone: kg.phone ?? null, address: kg.address ?? null, rating: kg.rating ?? null };
+  if (restInfoCache.size > 1000) restInfoCache.clear();
+  restInfoCache.set(name, { at: Date.now(), v });
+  return v;
+}
+
 async function verify(dealId: string) {
   const d = (await rest("GET", `deals?select=${COLS}&id=eq.${enc(dealId)}`))[0];
   if (!d) return { error: "العرض ده مبقاش موجود" };
@@ -586,6 +613,7 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({}));
     let out: unknown;
     if (b.action === "search") out = await search(b, uid);
+    else if (b.action === "restaurant_info") out = await restaurantInfo(b);
     else if (b.action === "verify") out = await verify(String(b.deal_id ?? ""));
     else if (b.action === "chat") out = await chat(b, uid);
     else if (b.action === "status") out = { ai: geminiConfigured() };

@@ -205,6 +205,8 @@ create trigger call_scan after insert or update of status on public.orders for e
         S.sql(ref, f"select cron.schedule('{name}', '{when}', $c$select app_private.call_scan('{{\"job\":\"telegram\",\"channel\":\"{ch}\"}}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('categorize-deals', '*/5 * * * *', $c$select public.categorize_by_keywords(5000)$c$)")
     S.sql(ref, "select cron.schedule('compact-price-history', '17 1 * * *', $c$select public.compact_price_history(90)$c$)")
+    for i, kind in enumerate(("restaurant", "fast_food", "cafe")):   # restaurants directory (OpenStreetMap), weekly, Friday night
+        S.sql(ref, f"select cron.schedule('osm-{kind}', '{13 + i * 7} 2 * * 5', $c$select app_private.call_scan('{{\"job\":\"osm\",\"kind\":\"{kind}\"}}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear
@@ -308,6 +310,17 @@ create trigger call_scan after insert or update of status on public.orders for e
             print("Deals bot setup failed:", str(e)[:200])
     else:
         print("TELEGRAM_DEALS_BOT_TOKEN: not set (public deals bot off)")
+    try:   # first fill of the restaurants directory (later the weekly cron keeps it fresh)
+        cnt = (S.sql(ref, "select count(*)::int as n, count(distinct chain)::int as c from public.restaurants") or [{}])[0]
+        print(f"restaurants: {cnt.get('n')} places, {cnt.get('c')} chains")
+        if (cnt.get("n") or 0) < 500:
+            for kind in ("restaurant", "fast_food", "cafe"):
+                r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "osm", "kind": kind}, timeout=170)
+                print(f"osm {kind}: HTTP {r.status_code} {r.text[:200]}")
+            top = S.sql(ref, "select grp, count(*)::int as n from public.restaurants group by 1 order by 2 desc") or []
+            print("restaurant groups:", ", ".join(f"{t['grp']} {t['n']}" for t in top))
+    except Exception as e:
+        print("restaurants setup:", str(e)[:200])
     for job in ({"job": "audit", "n": 5}, {"job": "compare", "q": "philips air fryer"},
                 {"job": "webcheck", "q": "Samsung 50 inch Crystal UHD U8000H", "price": 18499}):   # health of the AI audit + live compare
         try:

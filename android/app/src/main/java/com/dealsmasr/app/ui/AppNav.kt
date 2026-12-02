@@ -152,7 +152,7 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
                     onFavorites = { nav.navigate("favorites") },
                     onSettings = { nav.navigate("settings") },
                     onMenu = { scope.launch { drawer.open() } },
-                    onCrazy = { f -> nav.navigate("crazy?f=$f") },
+                    onCrazy = { f -> if (f == 3) nav.navigate("restaurants") else nav.navigate("crazy?f=$f") },
                     onCategory = { nav.navigate("category/${URLEncoder.encode(it, "UTF-8")}") },
                 )
             }
@@ -161,6 +161,16 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
                     onBack = { nav.popBackStack() }, onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") },
                     onOpenCategory = { nav.navigate("category/${URLEncoder.encode(it, "UTF-8")}") { popUpTo("category/{c}") { inclusive = true } } },
                     onMenu = { scope.launch { drawer.open() } })
+            }
+            composable("restaurants") {
+                com.dealsmasr.app.ui.restaurants.RestaurantsScreen(onBack = { nav.popBackStack() },
+                    onChain = { ch, n -> nav.navigate("restaurant/${URLEncoder.encode(ch, "UTF-8")}?n=${URLEncoder.encode(n, "UTF-8")}") },
+                    onOffers = { nav.navigate("crazy?f=3") })
+            }
+            composable("restaurant/{ch}?n={n}", arguments = listOf(navArgument("n") { type = NavType.StringType; defaultValue = "" })) { e ->
+                com.dealsmasr.app.ui.restaurants.RestaurantChainScreen(
+                    java.net.URLDecoder.decode(e.arguments?.getString("ch").orEmpty(), "UTF-8"),
+                    java.net.URLDecoder.decode(e.arguments?.getString("n").orEmpty(), "UTF-8"), onBack = { nav.popBackStack() })
             }
             composable("crazy?f={f}", arguments = listOf(navArgument("f") { type = NavType.IntType; defaultValue = 0 })) { e ->
                 com.dealsmasr.app.ui.browse.CrazyDealsScreen(e.arguments?.getInt("f") ?: 0, onBack = { nav.popBackStack() })

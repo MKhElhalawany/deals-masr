@@ -356,6 +356,40 @@ class DealsRepository(
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
 
+    // ───────── restaurants (OpenStreetMap directory on our server)
+    data class RChain(val chain: String, val name: String, val grp: String, val sub: String?, val branches: Int, val km: Double?,
+                      val phone: String?, val offers: Int)
+    data class RBranch(val id: String, val name: String, val lat: Double, val lon: Double, val phone: String?, val address: String?,
+                       val city: String?, val hours: String?, val website: String?, val km: Double?)
+    data class RInfo(val hotline: String?, val phone: String?, val address: String?, val links: List<Triple<String, String, String>>)
+
+    suspend fun restaurantChains(lat: Double?, lon: Double?, grp: String?, sub: String?, q: String?, offersOnly: Boolean): List<RChain> =
+        rows(supabase.rpcWith("restaurant_chains", buildJsonObject {
+            lat?.let { put("p_lat", it) }; lon?.let { put("p_lon", it) }
+            grp?.let { put("p_grp", it) }; sub?.let { put("p_sub", it) }
+            q?.takeIf { it.isNotBlank() }?.let { put("p_q", it.trim()) }
+            put("p_offers", offersOnly); put("p_limit", 120)
+        })).map {
+            RChain(it.str("chain").orEmpty(), it.str("chain_name").orEmpty(), it.str("grp").orEmpty(), it.str("sub"),
+                (it["branches"] as? JsonPrimitive)?.intOrNull ?: 1, it.num("nearest_km"), it.str("phone"), (it["offers"] as? JsonPrimitive)?.intOrNull ?: 0)
+        }
+
+    suspend fun restaurantBranches(chain: String, lat: Double?, lon: Double?): List<RBranch> =
+        rows(supabase.rpcWith("restaurant_branches", buildJsonObject {
+            put("p_chain", chain); lat?.let { put("p_lat", it) }; lon?.let { put("p_lon", it) }
+        })).map {
+            RBranch(it.str("id").orEmpty(), it.str("name").orEmpty(), it.num("lat") ?: 0.0, it.num("lon") ?: 0.0, it.str("phone"),
+                it.str("address"), it.str("city"), it.str("opening_hours"), it.str("website"), it.num("km"))
+        }
+
+    suspend fun restaurantInfo(name: String): RInfo {
+        val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "restaurant_info"); put("name", name) })).jsonObject
+        return RInfo(o.str("hotline"), o.str("phone"), o.str("address"),
+            (o["links"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
+                (e as? JsonObject)?.let { x -> x.str("url")?.let { u -> Triple(x.str("title").orEmpty(), u, x.str("snippet").orEmpty()) } }
+            })
+    }
+
     /** Health of the server worker per store (admin screen). */
     suspend fun marketplaces(): List<MarketplaceDto> =
         rows(supabase.select("scraper_status", "select=store,ok,message,last_run&order=store.asc")).map {

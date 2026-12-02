@@ -1,0 +1,89 @@
+// Restaurants of Egypt from OpenStreetMap (Overpass API, free; data © OpenStreetMap contributors, ODbL).
+// One request per kind (restaurant / fast_food / cafe), weekly. Each place → chain key + cuisine group/sub type.
+
+type Rest = (method: string, path: string, body?: unknown, prefer?: string) => Promise<any>;
+
+/** cuisine group → sub types, with the words (OSM cuisine tags + Arabic/English name words) that put a place there */
+const RULES: { grp: string; sub: string; words: RegExp }[] = [
+  { grp: "مصري", sub: "كشري", words: /koshar|koshary|kushari|كشر/i },
+  { grp: "مصري", sub: "كبدة وسجق", words: /liver|kebda|kibda|كبد|سجق|ممبار/i },
+  { grp: "مصري", sub: "فول وطعمية", words: /\bful\b|foul|falafel|ta.?ameya|فول|طعمي|فلافل/i },
+  { grp: "مصري", sub: "فطير وحواوشي", words: /feteer|fateer|hawawshi|فطير|فطاطري|حواوشي/i },
+  { grp: "مصري", sub: "مشاوي وكبابجي", words: /kebab|kabab|grill|kofta|مشوي|مشاوي|كباب|كفتة|حاتي|كبابجي/i },
+  { grp: "مصري", sub: "أكل بيتي", words: /egyptian|home.?food|محاشي|أكل بيتي|اكل بيتي|طواجن|مصري/i },
+  { grp: "يمني وخليجي", sub: "مندي وكبسة", words: /yemen|mandi|madfoon|kabsa|حضرموت|مندي|مندى|كبسة|يمني|مدفون|حنيذ/i },
+  { grp: "شامي ولبناني", sub: "شاورما", words: /shawarma|shawerma|شاورم|شاورمة/i },
+  { grp: "شامي ولبناني", sub: "مناقيش وفطاير", words: /manakish|manaeesh|مناقيش|مناقيش/i },
+  { grp: "شامي ولبناني", sub: "مشاوي شامي", words: /lebanese|syrian|levant|شامي|سوري|لبناني|دمشق|حلب/i },
+  { grp: "فراخ", sub: "فراخ مقرمشة", words: /chicken|fried_chicken|kfc|broast|فراخ|دجاج|بروست|كنتاكي|تشيكن/i },
+  { grp: "برجر وساندوتشات", sub: "برجر", words: /burger|برجر|بيرجر/i },
+  { grp: "برجر وساندوتشات", sub: "ساندوتشات", words: /sandwich|sub|wrap|hot.?dog|ساندو|سندو/i },
+  { grp: "بيتزا وإيطالي", sub: "بيتزا", words: /pizza|بيتزا/i },
+  { grp: "بيتزا وإيطالي", sub: "باستا وإيطالي", words: /italian|pasta|إيطالي|ايطالي|باستا/i },
+  { grp: "سي فود", sub: "سمك ومأكولات بحرية", words: /seafood|fish|sea.?food|سمك|أسماك|اسماك|جمبري|سي فود|بحري/i },
+  { grp: "آسيوي", sub: "صيني", words: /chinese|صيني|chinese/i },
+  { grp: "آسيوي", sub: "سوشي وياباني", words: /sushi|japanese|ramen|سوشي|ياباني/i },
+  { grp: "آسيوي", sub: "هندي", words: /indian|هندي/i },
+  { grp: "آسيوي", sub: "تايلاندي وكوري", words: /thai|korean|asian|تايلاندي|كوري|آسيوي|اسيوي/i },
+  { grp: "تركي", sub: "تركي", words: /turkish|doner|تركي|دونر/i },
+  { grp: "حلويات وكافيهات", sub: "حلويات", words: /dessert|sweet|ice_cream|ice.?cream|crepe|waffle|حلواني|حلويات|آيس|ايس كريم|كريب|وافل|جيلاتي/i },
+  { grp: "حلويات وكافيهات", sub: "كافيه", words: /coffee|cafe|café|كافيه|قهوة|كوفي/i },
+  { grp: "عالمي", sub: "عالمي ومشويات", words: /international|steak|american|mexican|french|regional|ستيك|أمريكي|مكسيكي/i },
+];
+export const GROUPS = [...new Set(RULES.map((r) => r.grp))];
+
+export function classify(tags: Record<string, string>, kind: string): { grp: string; sub: string | null; cuisines: string[] } {
+  const cuisines = (tags.cuisine ?? "").toLowerCase().split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+  const hay = `${cuisines.join(" ")} ${tags.name ?? ""} ${tags["name:ar"] ?? ""} ${tags["name:en"] ?? ""} ${tags.brand ?? ""}`;
+  for (const r of RULES) if (r.words.test(hay)) return { grp: r.grp, sub: r.sub, cuisines };
+  if (kind === "cafe") return { grp: "حلويات وكافيهات", sub: "كافيه", cuisines };
+  return { grp: "أخرى", sub: null, cuisines };
+}
+
+const normAr = (s: string) => s.toLowerCase()
+  .replace(/[ً-ْـ]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+  .replace(/\s*[-–|(\/،,].*$/, "")                                  // «حضرموت عنتر - فرع المعادي» → «حضرموت عنتر»
+  .replace(/(^|\s)(فرع|مطعم|مطاعم|restaurant|resturant|restaurants|cafe|branch)(?=\s|$)/g, " ")
+  .replace(/[^a-z0-9؀-ۿ]+/g, " ").replace(/\s+/g, " ").trim();
+
+export function chainOf(tags: Record<string, string>): { chain: string; chainName: string } {
+  const disp = (tags["brand:ar"] || tags.brand || tags["name:ar"] || tags.name || "").replace(/\s*[-–|(].*$/, "")
+    .replace(/^(مطعم|مطاعم)\s+/, "").trim();
+  const key = normAr(tags["brand:ar"] || tags.brand || tags["name:ar"] || tags.name || "");
+  return { chain: key || normAr(disp) || "x", chainName: disp || tags.name || "" };
+}
+
+export async function runOsm(rest: Rest, kind: string): Promise<Record<string, unknown>> {
+  if (!/^(restaurant|fast_food|cafe)$/.test(kind)) return { error: "kind" };
+  const q = `[out:json][timeout:170];area["ISO3166-1"="EG"][admin_level=2]->.eg;nwr["amenity"="${kind}"]["name"](area.eg);out center tags;`;
+  let data: any = null;
+  for (const host of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
+    const r = await fetch(host, { method: "POST", signal: AbortSignal.timeout(140_000),
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Lo2ta-deals-app/1.0 (restaurants directory; weekly)" },
+      body: "data=" + encodeURIComponent(q) }).catch(() => null);
+    if (r?.ok) { data = await r.json().catch(() => null); if (data?.elements) break; }
+  }
+  if (!data?.elements) return { error: "overpass unavailable" };
+  const rows = [];
+  for (const e of data.elements as any[]) {
+    const t: Record<string, string> = e.tags ?? {};
+    const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+    if (!t.name || typeof lat !== "number" || typeof lon !== "number") continue;
+    const { chain, chainName } = chainOf(t);
+    const c = classify(t, kind);
+    const street = [t["addr:housenumber"], t["addr:street"]].filter(Boolean).join(" ");
+    const city = t["addr:city"] || t["addr:suburb"] || t["addr:district"] || null;
+    rows.push({
+      id: `${e.type[0]}${e.id}`, name: t["name:ar"] || t.name, name_ar: t["name:ar"] ?? null, name_en: t["name:en"] ?? (/[a-z]/i.test(t.name) ? t.name : null),
+      chain, chain_name: chainName.slice(0, 80), grp: c.grp, sub: c.sub, cuisines: c.cuisines.slice(0, 8), kind, lat, lon,
+      phone: (t.phone || t["contact:phone"] || t["contact:mobile"] || null)?.split(";")[0]?.trim().slice(0, 40) ?? null,
+      address: [street, t["addr:suburb"], t["addr:city"]].filter(Boolean).join("، ").slice(0, 200) || null,
+      city, website: (t.website || t["contact:website"] || null)?.slice(0, 200) ?? null,
+      opening_hours: t.opening_hours?.slice(0, 120) ?? null, delivery: t.delivery === "yes" ? true : t.delivery === "no" ? false : null,
+      updated_at: new Date().toISOString(),
+    });
+  }
+  for (let i = 0; i < rows.length; i += 500)
+    await rest("POST", "restaurants", rows.slice(i, i + 500), "return=minimal,resolution=merge-duplicates");
+  return { kind, places: rows.length };
+}
