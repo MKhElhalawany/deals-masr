@@ -48,6 +48,15 @@ return (function(){
       if(/مقاس|المقاس|Size/i.test(t))lab='المقاس';else if(/لون|اللون|Colou?r/i.test(t))lab='اللون';}
     lab=lab||'النوع';if(missing.indexOf(lab)<0)missing.push(lab);});
   var picked1=missing.length===0&&Array.prototype.some.call(opts,isSel);
+  var gOut=[],gEls=[];
+  groups.forEach(function(g){var its=Array.prototype.filter.call(g.children,function(c){return c.getBoundingClientRect().width>0;});
+    if(its.length<1)return;
+    var lab='',x=g;for(var k=0;k<3&&x&&!lab;k++,x=x.parentElement){var t=(x.textContent||'').slice(0,200);
+      if(/مقاس|المقاس|Size/i.test(t))lab='المقاس';else if(/لون|اللون|Colou?r/i.test(t))lab='اللون';}
+    gEls.push(its.slice(0,40));
+    gOut.push({label:lab||'النوع',sel:its.findIndex(isSel),options:its.slice(0,40).map(function(o){var im=o.querySelector('img');
+      return ((o.textContent||'').trim()||(im&&(im.alt||im.title))||o.getAttribute('aria-label')||o.title||'').replace(/\s+/g,' ').slice(0,30);})});});
+  window.__dmGroups=gEls;
   // "انقر للشراء" (click to buy) button on the page and no drawer open yet → the type must be chosen there first
   var ctb=false;
   if(!root){ctb=Array.prototype.some.call(D.querySelectorAll('button,[role="button"],[class*="btn"],[class*="Btn"]'),function(e){var t=(e.textContent||'').trim();
@@ -66,11 +75,11 @@ return (function(){
     if(qe){var qv2=parseInt(n(qe.textContent),10);if(qv2>0&&qv2<100)q=qv2;}}
   // options are on the page but nothing chosen yet (also when SHEIN's classes didn't tell us which one is selected)
   var need=mustPick||(!!sizeBox&&!size)||startsFrom||(opts.length>0&&!size&&!color);
-  window.__dmReady=!need&&!!retail;
+  window.__dmReady=!!retail;   // SHEIN's own "add to bag" always opens our choice sheet
   var t=(root&&((root.querySelector('[class*="name"],[class*="title"]')||{}).textContent))||(D.querySelector('h1')||{}).textContent||(D.querySelector('meta[property="og:title"]')||{}).content||'';
   var img=(root&&((root.querySelector('img')||{}).src))||(D.querySelector('meta[property="og:image"]')||{}).content||'';
   return JSON.stringify({page:'product',cur:String(cur).slice(0,30),gid:gid,url:href.split('#')[0],title:String(t).trim().slice(0,200),image:img,retail:retail,egp:egp,
-    size:size,color:color,needSize:need,ctb:ctb,drawer:!!root,qty:q,missing:missing,hasOpts:(opts.length>0||!!sizeBox)});
+    size:size,color:color,needSize:need,ctb:ctb,drawer:!!root,qty:q,missing:missing,hasOpts:(opts.length>0||!!sizeBox),groups:gOut});
 })();
 }
 function __dmPick(){
@@ -92,10 +101,6 @@ function __dmRead(){
         return /^(رفض الكل|Reject All)$/i.test((e.textContent||'').trim())&&e.getBoundingClientRect().width>0;});
       if(b){var x=b;for(var i=0;i<6&&x;i++,x=x.parentElement){if(/ملفات تعريف الارتباط|cookie/i.test(x.textContent||'')){window.__dmCk=1;b.click();break;}}}
     }
-    // SHEIN's "sign in / register" pop-up when a page opens: close it once (the customer can still sign in from SHEIN's menu)
-    if(!window.__dmLg){Array.prototype.some.call(D.querySelectorAll('[role="dialog"],[class*="dialog"],[class*="modal"],[class*="popup"]'),function(e){
-      var t=e.textContent||'';if(t.length>1500||!/تسجيل الدخول|سجّل الدخول|سجل الدخول|Sign in|Log in/i.test(t)||/إنسان|human/i.test(t)||e.getBoundingClientRect().width<=0)return false;
-      var x=e.querySelector('[class*="close"],[aria-label*="close" i],[aria-label*="إغلاق"]');if(x){window.__dmLg=1;x.click();return true;}return false;});}
     var c=D.querySelector('iframe[src*="captcha"],[class*="captcha"],[id*="captcha"],[class*="geetest"],[class*="verify-slider"]');
     if(c&&c.getBoundingClientRect().width>0)cap=true;
     if(!cap)cap=Array.prototype.some.call(D.querySelectorAll('[role="dialog"],[class*="dialog"],[class*="modal"],[class*="popup"]'),function(e){
@@ -107,3 +112,6 @@ function __dmRead(){
 
 /** The cookie notice only (cheap) — run very often right after a page opens so the customer barely sees it. */
 function __dmCookies(){ try{ __dmRead(); }catch(e){} }
+
+/** Select option [o] of choice group [g] on SHEIN's page (what the customer picked in our app). */
+function __dmChoose(g,o){ try{ var e=window.__dmGroups&&window.__dmGroups[g]&&window.__dmGroups[g][o]; if(e){ e.click(); return 'ok'; } }catch(x){} return 'none'; }

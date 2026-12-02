@@ -45,6 +45,8 @@ internal interface ShopEngine {
     fun read(cb: (String?) -> Unit)
     /** Press SHEIN's «انقر للشراء» / show the size choices. */
     fun pick()
+    /** Select option [option] of SHEIN's choice group [group] (size / colour / type) on the page. */
+    fun choose(group: Int, option: Int)
     fun resume()
     fun pause()
 
@@ -68,7 +70,7 @@ internal object WebViewShop : ShopEngine {
     private var web: WebView? = null
 
     override fun view(ctx: Context): View {
-        if (script == null) script = "(function(){" + readJs(ctx) + "\n;return {r:__dmRead,p:__dmPick};})()"
+        if (script == null) script = "(function(){" + readJs(ctx) + "\n;return {r:__dmRead,p:__dmPick,c:__dmChoose};})()"
         SheinWeb.onLoading = { events.onLoading(it) }
         SheinWeb.onProgress = { events.onProgress(it) }
         SheinWeb.onPainted = { events.onPainted() }
@@ -110,6 +112,7 @@ internal object WebViewShop : ShopEngine {
         }
     }
     override fun pick() { web?.evaluateJavascript("(function(){var f=$script;return f.p();})()", null) }
+    override fun choose(group: Int, option: Int) { web?.evaluateJavascript("(function(){var f=$script;f.r();return f.c($group,$option);})()", null) }
     override fun resume() { web?.onResume() }
     override fun pause() { web?.onPause() }
 }
@@ -313,6 +316,7 @@ internal object GeckoShop : ShopEngine {
     override fun reload() { session?.reload() }
     override fun read(cb: (String?) -> Unit) = cb(last)
     override fun pick() { runCatching { port?.postMessage(JSONObject().put("t", "pick")) } }
+    override fun choose(group: Int, option: Int) { runCatching { port?.postMessage(JSONObject().put("t", "choose").put("g", group).put("o", option)) } }
     override fun resume() { session?.setActive(true) }
     override fun pause() { session?.setActive(false) }
 }

@@ -7,6 +7,7 @@
   port.onMessage.addListener(function (m) {
     if (m && m.t === "pick") { try { __dmPick(); } catch (e) {} }
     if (m && m.t === "read") send();
+    if (m && m.t === "choose") { try { __dmChoose(m.g, m.o); } catch (e) {} setTimeout(send, 900); setTimeout(send, 1800); }
   });
   function chunk(s) { s = String(s || ""); if (/ChunkLoadError|Loading (CSS )?chunk/.test(s)) port.postMessage({ t: "chunk", m: s.slice(0, 200) }); }
   window.addEventListener("error", function (e) { chunk(e.message); }, true);
