@@ -150,6 +150,7 @@ fun HomeScreen(
         val since = System.currentTimeMillis() / 1000 - 24 * 3600
         s.deals.filter { it.dealSince >= since }.sortedByDescending { it.dealSince }.take(20)
     }
+    val freshCount = remember(s.deals) { val since = System.currentTimeMillis() / 1000 - 48 * 3600; s.deals.count { it.dealSince >= since } }
     val forYou by androidx.compose.runtime.produceState(emptyList<com.dealsmasr.app.data.remote.DealDto>(), s.deals) {
         value = runCatching { container.interests.recommend(s.deals, 15) }.getOrDefault(emptyList())
     }
@@ -194,9 +195,7 @@ fun HomeScreen(
                 item(key = "tiles") {
                     QuickTiles(
                         onTier = onOpenTier,
-                        onFresh = {
-                            scope.launch { list.animateScrollToItem(3) }   // hero · tiles · update line · «نزل حالاً»
-                        },
+                        onFresh = { onOpenTier(com.dealsmasr.app.ui.deals.NEW_TAB) },
                         onCrazy = onCrazy,
                     )
                 }
@@ -218,7 +217,9 @@ fun HomeScreen(
                                 modifier = Modifier.padding(horizontal = 16.dp))
                         }
                         if (fresh.isNotEmpty()) {
-                            item(key = "h_fresh") { SectionHeader("🆕 نزل حالاً") }
+                            item(key = "h_fresh") {
+                                FreshBanner(freshCount) { onOpenTier(com.dealsmasr.app.ui.deals.NEW_TAB) }
+                            }
                             item(key = "r_fresh") {
                                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     items(fresh, key = { "fr_" + it.id }) { d ->
@@ -301,6 +302,23 @@ private fun CrazyGrid(onOpen: (Int) -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun FreshBanner(count: Int, onClick: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+            .background(Brush.horizontalGradient(listOf(Color(0xFF4F46E5), Color(0xFF7B61FF))), RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .shine(3600, 0.18f)
+            .padding(16.dp),
+    ) {
+        Column {
+            Text("🆕 نزل حالاً", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Text("أحدث الخصومات بالترتيب · $count عرض · عرض الكل ←", style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.9f))
         }
     }
 }

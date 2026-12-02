@@ -58,6 +58,9 @@ import com.dealsmasr.app.ui.theme.tierColor
 
 val STORES = listOf("amazon" to "أمازون", "noon" to "نون", "townteam" to "تاون تيم", "jumia" to "جوميا")
 
+/** pseudo tab: every deal that dropped in the last 48 h, newest first */
+const val NEW_TAB = "new"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (String) -> Unit, onSettings: () -> Unit, onMenu: () -> Unit = {}) {
@@ -65,7 +68,7 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshIfStale() }
 
-    val tabs = remember(s.tiers) { listOf<String?>(null) + s.tiers.sortedByDescending { it.minPct }.map { it.key } }
+    val tabs = remember(s.tiers) { listOf<String?>(null, NEW_TAB) + s.tiers.sortedByDescending { it.minPct }.map { it.key } }
     var tier by rememberSaveable(initialTier) { mutableStateOf(initialTier) }
     var sort by rememberSaveable { mutableStateOf(DealSort.DISCOUNT) }
     var stores by rememberSaveable { mutableStateOf(setOf<String>()) }
@@ -75,14 +78,17 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
     var sub by rememberSaveable(cat) { mutableStateOf<String?>(null) }
     val hide = com.dealsmasr.app.ui.components.rememberHideOnScroll()
     val shown = remember(s.deals, tier, sort, stores, s.tiers, cat, sub) {
-        val range = tier?.let { DealMath.tierRange(it, s.tiers) }
+        val isNew = tier == NEW_TAB
+        val since = System.currentTimeMillis() / 1000 - 48 * 3600
+        val range = if (isNew) null else tier?.let { DealMath.tierRange(it, s.tiers) }
         DealMath.sort(
             s.deals.filter { d ->
                 (stores.isEmpty() || d.marketplace in stores) &&
                     (cat == null || d.category?.startsWith("$cat/") == true) && (sub == null || d.category == "$cat/$sub") &&
+                    (!isNew || d.dealSince >= since) &&
                     (range == null || (d.discountPct >= range.first && (range.second == null || d.discountPct < range.second!!)))
             },
-            sort,
+            if (isNew) DealSort.NEWEST else sort,   // «نزل حالاً» = newest first, always
         )
     }
 
@@ -118,7 +124,7 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                     val t = s.tiers.firstOrNull { it.key == key }
                     Tab(selected = key == tier, onClick = { tier = key },
                         text = {
-                            Text(t?.labelAr ?: "الكل", color = if (key == tier && t != null) tierColor(key) else MaterialTheme.colorScheme.onSurface)
+                            Text(t?.labelAr ?: if (key == NEW_TAB) "🆕 نزل حالاً" else "الكل", color = if (key == tier && t != null) tierColor(key) else MaterialTheme.colorScheme.onSurface)
                         })
                 }
                 // Telegram-channel deals sit with the other deal types (opens its own page)
@@ -159,7 +165,7 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text("${shown.size} عرض · ${sort.labelAr}", style = MaterialTheme.typography.labelMedium,
+                            Text("${shown.size} عرض · ${if (tier == NEW_TAB) "الأحدث" else sort.labelAr}", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         items(shown, key = { it.id }) { d ->
