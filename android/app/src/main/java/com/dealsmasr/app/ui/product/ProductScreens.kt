@@ -144,7 +144,7 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StoreLabel(d.marketplaceName)
                     DiscountBadge(d.discountPct, tier, large = true, atLeast = !d.hasOriginal)
-                    if (!d.active) Text("انتهى العرض", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                    // («انتهى العرض» removed: the store can flip an item off and on between scans — not reliable enough to tell customers)
                 }
                 Text(d.title, style = MaterialTheme.typography.titleMedium)
                 listOfNotNull(d.brand?.let { "الماركة: $it" }, "البائع: ${d.seller ?: d.marketplaceName}").joinToString(" · ").let {

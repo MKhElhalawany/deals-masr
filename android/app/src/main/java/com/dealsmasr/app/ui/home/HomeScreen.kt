@@ -173,7 +173,9 @@ fun HomeScreen(
         },
     ) { pad ->
         PullToRefreshBox(isRefreshing = s.loading, onRefresh = { vm.refresh() }, modifier = Modifier.padding(pad).fillMaxSize()) {
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            val list = androidx.compose.foundation.lazy.rememberLazyListState()
+            val scope = androidx.compose.runtime.rememberCoroutineScope()
+            LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
                 item(key = "hero") {
                     // signature header: drifting violet / gold light behind a greeting and the search
                     Box {
@@ -188,6 +190,15 @@ fun HomeScreen(
                             SearchEntry(onSearch)
                         }
                     }
+                }
+                item(key = "tiles") {
+                    QuickTiles(
+                        onTier = onOpenTier,
+                        onFresh = {
+                            scope.launch { list.animateScrollToItem(4) }   // hero · tiles · update line · categories · «نزل حالاً»
+                        },
+                        onCrazy = onCrazy,
+                    )
                 }
                 when {
                     s.deals.isEmpty() && s.error != null -> item { ErrorState(s.error!!, { vm.refresh() }) }
@@ -233,8 +244,6 @@ fun HomeScreen(
                                 Spacer(Modifier.height(8.dp))
                             }
                         }
-                        item(key = "h_crazy") { SectionHeader("🔥 عروض مطرقعة", "شوف الكل", { onCrazy(0) }) }
-                        item(key = "crazy") { CrazyGrid(onCrazy) }
                         // Highest tiers first: Mega → Super → Hot are the most prominent.
                         tierLists.forEach { (tier, list, total) ->
                             val prominent = tier.minPct >= 30
@@ -326,6 +335,40 @@ private fun TierBanner(tier: DealTier, count: Int, onClick: () -> Unit) {
             Text(tier.labelAr, style = MaterialTheme.typography.titleLarge, color = Color.White)
             Text("خصم ${tier.minPct.toInt()}% أو أكثر · $count عرض · عرض الكل ←", style = MaterialTheme.typography.bodyMedium,
                 color = Color.White.copy(alpha = 0.9f))
+        }
+    }
+}
+
+/**
+ * The colourful entrance (first thing on the screen): every kind of deal one tap away.
+ * Mega · Super · just dropped · the Telegram groups' deals · restaurants · coupons · buy-one-get-one.
+ */
+@Composable
+private fun QuickTiles(onTier: (String?) -> Unit, onFresh: () -> Unit, onCrazy: (Int) -> Unit) {
+    data class T(val title: String, val sub: String, val colors: List<Color>, val go: () -> Unit)
+    val tiles = listOf(
+        T("💎 ميجا ديلز", "خصم 70% وأكتر", listOf(Color(0xFFB8860B), Color(0xFFE9B949))) { onTier("mega") },
+        T("⭐ سوبر ديلز", "خصم 50% وأكتر", listOf(Color(0xFFAD1457), Color(0xFFE0457B))) { onTier("super") },
+        T("🆕 نزل حالاً", "أحدث الخصومات", listOf(Color(0xFF4F46E5), Color(0xFF7B61FF))) { onFresh() },
+        T("📣 عروض مجمعة", "من جروبات العروض أول بأول", listOf(Color(0xFFB3123A), Color(0xFFE4572E))) { onCrazy(0) },
+        T("🍔 مطاعم وخروجات", "أكل وكافيهات وخروجات", listOf(Color(0xFFE07B00), Color(0xFFF2A93B))) { onCrazy(3) },
+        T("🎟️ كوبونات", "أكواد خصم جاهزة", listOf(Color(0xFF0F7B5F), Color(0xFF2BAE87))) { onCrazy(1) },
+        T("🎁 اشتري واكسب هدية", "اشتري 1 خد 1 · اشتري 2 خد 3 وغيرهم", listOf(Color(0xFF5B2A86), Color(0xFF8E4FC4))) { onCrazy(2) },
+    )
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(2).forEachIndexed { r, row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEachIndexed { i, t ->
+                    Box(Modifier.weight(1f).height(if (row.size == 1) 70.dp else 82.dp).clip(RoundedCornerShape(18.dp))
+                        .background(Brush.horizontalGradient(t.colors)).clickable { t.go() }
+                        .shine(4000 + (r * 2 + i) * 450, 0.16f).padding(horizontal = 12.dp, vertical = 10.dp)) {
+                        Column {
+                            Text(t.title, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1)
+                            Text(t.sub, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.9f), maxLines = 1)
+                        }
+                    }
+                }
+            }
         }
     }
 }

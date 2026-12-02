@@ -581,7 +581,7 @@ fun CrazyDealsScreen(initialFilter: Int = 0, onBack: () -> Unit) {
     }
     LaunchedEffect(k) { load() }
     Scaffold(topBar = {
-        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0), title = { Text(if (filter == 0) "🔥 عروض مطرقعة" else CRAZY_FILTERS[filter].first) },
+        TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0), title = { Text(if (filter == 0) "📣 عروض مجمعة" else CRAZY_FILTERS[filter].first) },
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
             actions = {
                 IconButton(onClick = { grid = !grid }) {

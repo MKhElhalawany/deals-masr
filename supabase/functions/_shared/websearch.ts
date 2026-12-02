@@ -12,6 +12,20 @@ export type WebOffer = { store: string; title: string; url: string; price: numbe
 const CSE_KEY = Deno.env.get("GOOGLE_CSE_KEY") ?? "", CSE_CX = Deno.env.get("GOOGLE_CSE_CX") ?? "";
 const UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
 const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+/** Every EGP amount written in a text. */
+const egpAll = (s: string): number[] => {
+  const t = s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/,/g, "");
+  const re = /(\d{2,7}(?:\.\d{1,2})?)\s*(?:EGP|LE|L\.E|ج\.?\s?م|جنيه)|(?:EGP|LE|ج\.?\s?م)\s*(\d{2,7}(?:\.\d{1,2})?)/gi;
+  const out: number[] = []; let m;
+  while ((m = re.exec(t))) out.push(Number(m[1] ?? m[2]));
+  return out;
+};
+/** A snippet price only when it is the ONE price written there ("40 بدل 60", "وفر 20" are not trusted). */
+const snippetPrice = (s: string) => {
+  if (/(وفر|توفير|save|off|خصم|بدل|was|instead|قسط|installment|شهري|monthly)/i.test(s)) return NaN;
+  const all = [...new Set(egpAll(s))];
+  return all.length === 1 ? all[0] : NaN;
+};
 const egpNum = (s: string) => {
   const m = s.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/,/g, "").match(/(\d{2,7}(?:\.\d{1,2})?)\s*(?:EGP|LE|L\.E|ج\.?\s?م|جنيه)|(?:EGP|LE|ج\.?\s?م)\s*(\d{2,7}(?:\.\d{1,2})?)/i);
   return m ? Number(m[1] ?? m[2]) : NaN;
@@ -81,7 +95,7 @@ async function serper(q: string): Promise<Hit[]> {
   if (!SERPER) return [];
   const hits: Hit[] = [];
   const call = (path: string, query: string, hl: string) => fetch(`https://google.serper.dev/${path}`, { method: "POST", signal: AbortSignal.timeout(8000),
-    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ q: query, gl: "eg", hl, num: 20 }) })
+    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ q: query, gl: "eg", hl, num: 30 }) })
     .then((r) => r.ok ? r.json() : null).catch(() => null);
   // Google Shopping has no Egypt results, so: Arabic + English Google searches limited to Egypt
   const en = q.replace(/سعر مصر$/, "").trim() + " price Egypt";
@@ -114,12 +128,16 @@ async function viaSearch(product: string, ref = 0): Promise<WebOffer[]> {
   const egypt = (u: string) => /\.eg$|\.eg\//.test(host(u) + "/") || /(amazon\.eg|noon\.com|jumia\.com\.eg|btech|raneen|2b\.com\.eg|elarabygroup|cairosales|dubaiphone|carrefouregypt|hyperone|select-?ap|tradeline|elnekhely)/i.test(u);
   const out: WebOffer[] = [];
   const seen = new Set<string>();
-  await Promise.all(hits.slice(0, 36).map(async (h) => {
+  await Promise.all(hits.slice(0, 50).map(async (h) => {
     if (seen.has(h.url) || (!h.shop && /google\.|youtube|facebook|wikipedia|tiktok|instagram/.test(host(h.url)))) return;
     seen.add(h.url);
-    let price = h.price && h.price > 0 ? h.price : egpNum(`${h.title} ${h.text}`);
-    let title = h.title ?? product, image = h.image ?? null;
-    if (!(price > 0) && egypt(h.url)) { const p = await pagePrice(h.url).catch(() => null); if (p) { price = p.price; title = p.title || title; image = p.image ?? image; } }
+    // the price the shop's page itself publishes (structured product data) is the reliable one → try it first
+    let price = NaN, title = h.title ?? product, image = h.image ?? null;
+    if (egypt(h.url)) {
+      const p = await Promise.race([pagePrice(h.url).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3500))]);
+      if (p) { price = p.price; title = p.title || title; image = p.image ?? image; }
+    }
+    if (!(price > 0)) price = h.price && h.price > 0 ? h.price : snippetPrice(`${h.title} ${h.text}`);
     // Google Shopping results for Egypt are priced in EGP; the shop's name comes with them
     if (ref > 0 && (price < ref * 0.35 || price > ref * 3)) return;   // an accessory, an instalment or another currency
     if (price > 0 && (h.shop || egypt(h.url) || /EGP|ج\.?\s?م|جنيه/.test(h.text))) out.push({ store: (h.source || host(h.url)).slice(0, 40), title: title.slice(0, 200), url: h.url, price, image_url: image });
@@ -134,7 +152,7 @@ export async function webOffers(product: string, price: number): Promise<WebOffe
   const c = cache.get(key);
   if (c && Date.now() - c.at < 6 * 3600_000) return c.v;
   const lim = <T>(p: Promise<T[]>, ms: number) => Promise.race([p.catch(() => [] as T[]), new Promise<T[]>((r) => setTimeout(() => r([]), ms))]);
-  const [a, b, d] = await Promise.all([lim(viaGemini(product, price), 9000), lim(viaCse(product), 7000), lim(viaSearch(product, price), 8000)]);
+  const [a, b, d] = await Promise.all([lim(viaGemini(product, price), 6000), lim(viaCse(product), 6000), lim(viaSearch(product, price), 8500)]);
   const seen = new Set<string>();
   const v = [...d, ...a, ...b].filter((o) => !seen.has(o.url) && seen.add(o.url));
   cache.set(key, { at: Date.now(), v });

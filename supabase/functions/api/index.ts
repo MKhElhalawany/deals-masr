@@ -90,6 +90,10 @@ async function liveOffers(q: string): Promise<{ store: string; title: string; ur
 }
 
 /** which candidates are the SAME product (model/size/pack) — AI when available, else strict title similarity */
+/** Wait at most [ms] for [p]; then use [fallback] (keeps "يستاهل ولا لأ" fast when the free AI is slow). */
+const within = <T>(p: Promise<T>, ms: number, fallback: T): Promise<T> =>
+  Promise.race([p.catch(() => fallback), new Promise<T>((r) => setTimeout(() => r(fallback), ms))]);
+
 /** Model codes in a title ("KB2089", "HD9252/91", "AFS-330") — not sizes / powers like 1800W, 5.5L, 128GB. */
 function modelCodes(t: string): string[] {
   return [...new Set((t.match(/[a-z0-9][a-z0-9\-\/]{1,}[a-z0-9]/gi) ?? [])
@@ -200,6 +204,9 @@ async function verify(dealId: string) {
     const rows = await rest("GET", `deals?select=id,store_id,title,url,current_price,image_url,last_checked&id=neq.${enc(dealId)}&last_checked=gt.${enc(new Date(Date.now() - 14 * 86400_000).toISOString())}&and=(${toks.slice(0, 2).map(ilikeWord).join(",")})&order=current_price.asc&limit=25`).catch(() => []);
     pool = rows.map((o: any) => ({ id: o.id, store: o.store_id, title: o.title, url: o.url, price: Number(o.current_price), image_url: o.image_url }));
   }
+  const auditP = (!d.typical_high && d.audit_status !== "fake")
+    ? within(audit([{ id: d.id, title: d.title, store: d.store_id, current_price: price, original_price: d.original_price ? Number(d.original_price) : null }]), 7000, null as any)
+    : Promise.resolve(null);
   // search by brand + name + the exact model code (so Google returns this model, not similar ones)
   const codes = modelCodes(d.title);
   const q = [...new Set([...words(d.title).slice(0, 5), ...codes.slice(0, 2)])].join(" ");
@@ -207,7 +214,8 @@ async function verify(dealId: string) {
   for (const o of web) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
   for (const o of live) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
   pool = pool.filter((p) => sameModel(codes, p.title));   // a different model is never "the same product"
-  const matches = await sameProduct(d.title, price, pool.slice(0, 40));
+  const matches = await within(sameProduct(d.title, price, pool.slice(0, 40)), 6000,
+    pool.filter((p) => (codes.length > 0 || similarity(p.title, d.title) >= 0.6) && p.price > price * 0.4 && p.price < price * 2.5));
   const cheapest = matches.length ? matches.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   const cheaper: any = cheapest && cheapest.price < price * 0.97
     ? { id: cheapest.id ?? null, store_id: cheapest.store, title: cheapest.title, url: cheapest.url, current_price: cheapest.price, image_url: cheapest.image_url } : null;
@@ -216,7 +224,7 @@ async function verify(dealId: string) {
   let tLow = d.typical_low ? Number(d.typical_low) : null, tHigh = d.typical_high ? Number(d.typical_high) : null;
   let fakeNote: string | null = d.audit_status === "fake" ? d.audit_note : null;
   if (!tHigh && d.audit_status !== "fake") {
-    const a = await audit([{ id: d.id, title: d.title, store: d.store_id, current_price: price, original_price: d.original_price ? Number(d.original_price) : null }]).catch(() => null);
+    const a = await auditP;
     if (a?.[0]) {
       tLow = a[0].typical_low; tHigh = a[0].typical_high;
       if (a[0].status === "fake") fakeNote = a[0].note;
@@ -252,11 +260,11 @@ async function verify(dealId: string) {
     typical_price_egypt: tHigh ? { low: tLow, high: tHigh, source: "تقدير الذكاء الاصطناعي" } : null,
     fake_reason: fakeNote, verdict,
   };
-  const g = await gemini(
+  const g = await within(gemini(
     "انت مساعد تسوق مصري أمين. اكتب 2 إلى 3 جمل قصيرة بالعامية المصرية تشرح الحكم على العرض باستخدام الأرقام المعطاة فقط. " +
     "لو فيه same_product_offers قارن صراحة: نفس المنتج على المتجر الفلاني بكذا وعلى التاني بكذا وهنا بكذا، ولو هنا الأرخص قول إنها صفقة ناجحة ووفّرت كام. " +
     "ممنوع تخترع أسعار أو تواريخ أو معلومات مش موجودة. لو البيانات قليلة قول كده بوضوح.",
-    [{ role: "user", text: JSON.stringify(facts) }], { maxTokens: 220, temperature: 0.3 });
+    [{ role: "user", text: JSON.stringify(facts) }], { maxTokens: 220, temperature: 0.3 }), 5000, null);
   const fallback = [
     cheaper ? `نفس المنتج تقريباً على ${facts.cheaper_elsewhere!.store} بـ ${Math.round(cheaper.current_price)} ج.م بدل ${Math.round(price)}.` : null,
     !cheaper && matches.length ? `نفس المنتج: ${matches.slice(0, 3).map((m) => `على ${storeName(m.store)} بـ ${Math.round(m.price)} ج.م`).join("، ")}، وهنا بـ ${Math.round(price)} ج.م — صفقة ناجحة.` : null,
