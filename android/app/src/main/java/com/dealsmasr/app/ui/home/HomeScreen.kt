@@ -222,19 +222,8 @@ fun HomeScreen(
                                 }
                             }
                         }
-                        if (forYou.isNotEmpty()) {
-                            item(key = "h_foryou") { SectionHeader("✨ مختار ليك") }
-                            item(key = "r_foryou") {
-                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    items(forYou, key = { "fy_" + it.id }) { d ->
-                                        ProductCard(d, d.id in s.favoriteIds, { vm.toggleFavorite(d) }, { onProduct(d.id) }, Modifier.width(160.dp))
-                                    }
-                                }
-                                Spacer(Modifier.height(8.dp))
-                            }
-                        }
                         if (fresh.isNotEmpty()) {
-                            item(key = "h_fresh") { SectionHeader("🆕 نزل حالاً — آخر 24 ساعة") }
+                            item(key = "h_fresh") { SectionHeader("🆕 نزل حالاً") }
                             item(key = "r_fresh") {
                                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     items(fresh, key = { "fr_" + it.id }) { d ->
@@ -244,6 +233,7 @@ fun HomeScreen(
                                 Spacer(Modifier.height(8.dp))
                             }
                         }
+                        item(key = "h_crazy") { SectionHeader("🔥 عروض مطرقعة", "شوف الكل", { onCrazy(0) }) }
                         item(key = "crazy") { CrazyGrid(onCrazy) }
                         // Highest tiers first: Mega → Super → Hot are the most prominent.
                         tierLists.forEach { (tier, list, total) ->
@@ -257,6 +247,17 @@ fun HomeScreen(
                                     items(list, key = { it.id }) { d ->
                                         ProductCard(d, d.id in s.favoriteIds, { vm.toggleFavorite(d) }, { onProduct(d.id) },
                                             Modifier.width(if (prominent) 190.dp else 160.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                        if (forYou.isNotEmpty()) {
+                            item(key = "h_foryou") { SectionHeader("✨ مختار ليك") }
+                            item(key = "r_foryou") {
+                                LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    items(forYou, key = { "fy_" + it.id }) { d ->
+                                        ProductCard(d, d.id in s.favoriteIds, { vm.toggleFavorite(d) }, { onProduct(d.id) }, Modifier.width(160.dp))
                                     }
                                 }
                                 Spacer(Modifier.height(8.dp))
@@ -289,10 +290,10 @@ private fun SearchEntry(onClick: () -> Unit) {
 @Composable
 private fun CrazyGrid(onOpen: (Int) -> Unit) {
     val tiles = listOf(
-        Triple("🔥 عروض مطرقعة", "عروض طرش أول بأول", listOf(Color(0xFFB3123A), Color(0xFFE4572E))) to 0,
+        Triple("⚡ عروض", "خصومات طرش أول بأول", listOf(Color(0xFFB3123A), Color(0xFFE4572E))) to 0,
         Triple("🍔 مطاعم وخروجات", "أكل وكافيهات وخروجات", listOf(Color(0xFFE07B00), Color(0xFFF2A93B))) to 3,
         Triple("🎟️ كوبونات", "أكواد خصم جاهزة", listOf(Color(0xFF0F7B5F), Color(0xFF2BAE87))) to 1,
-        Triple("🎁 Buy 1 Get 1", "اشتري واحد والتاني هدية", listOf(Color(0xFF5B2A86), Color(0xFF8E4FC4))) to 2,
+        Triple("🎁 واحدة + واحدة هدية", "اشتري واحد والتاني عليهم", listOf(Color(0xFF5B2A86), Color(0xFF8E4FC4))) to 2,
     )
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEach { row ->

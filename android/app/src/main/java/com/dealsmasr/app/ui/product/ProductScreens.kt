@@ -293,48 +293,34 @@ fun VerifyDeal(id: String) {
             if (r.lowest != null && r.observations > 0) Text(
                 "أقل سعر شفناه ${Money.egp(r.lowest)} · أعلى سعر ${Money.egp(r.highest ?: r.lowest)} · بنتابعه من ${maxOf(1, (r.days ?: 0.0).toInt())} يوم",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // the same product in every store we found: "على … بكذا · على … بكذا · هنا بكذا"
-            if (r.offers.size > 1) {
-                Text("💰 مقارنة الأسعار في مصر", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                val minP = r.offers.minOf { it.price }
-                r.offers.forEach { o ->
-                    androidx.compose.material3.Surface(
-                        onClick = { if (o.url.isNotBlank()) openUrl(ctx, o.url) },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (o.here) color.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (o.here) "⭐ هنا (${o.store})" else o.store, modifier = Modifier.weight(1f),
-                                fontWeight = if (o.here) FontWeight.Black else FontWeight.Normal, maxLines = 1)
+            // one comparison: this deal + the same model in every other store / site we found (Google Egypt), cheapest first
+            val all = (r.offers + r.web).distinctBy { it.url.ifBlank { it.store + it.price } }.sortedBy { it.price }
+            if (all.size > 1) {
+                val here = r.offers.firstOrNull { it.here }?.price
+                val minP = all.minOf { it.price }
+                Text("💰 لقينا عروض تانية — قارن الأسعار", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                all.take(10).forEach { o ->
+                    androidx.compose.material3.Surface(onClick = { if (!o.here && o.url.isNotBlank()) openUrl(ctx, o.url) }, shape = RoundedCornerShape(12.dp),
+                        color = if (o.here) color.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (o.here) "⭐ هنا (${o.store})" else o.store, modifier = Modifier.weight(1f), maxLines = 2,
+                                style = MaterialTheme.typography.bodySmall, fontWeight = if (o.here) FontWeight.Black else FontWeight.Normal)
                             if (o.price <= minP) Text("الأرخص ", color = com.dealsmasr.app.ui.theme.Success, style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold)
                             Text(Money.egp(o.price), fontWeight = FontWeight.Bold, color = if (o.here) color else Color.Unspecified)
                         }
                     }
                 }
-                if (r.cheaper == null && r.saving >= 1) Text("✅ صفقة ناجحة — بتوفّر لحد ${Money.egp(r.saving)} عن باقي المواقع",
-                    color = com.dealsmasr.app.ui.theme.Success, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleSmall)
-            }
-            // everything else Google Egypt found (any site), cheapest first — tap to open
-            if (r.web.isNotEmpty()) {
-                val here = r.offers.firstOrNull { it.here }?.price
-                Text("🔎 أسعار تانية على جوجل مصر", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                r.web.forEach { o ->
-                    androidx.compose.material3.Surface(onClick = { if (o.url.isNotBlank()) openUrl(ctx, o.url) }, shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(o.store, modifier = Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodySmall)
-                            Text(Money.egp(o.price), fontWeight = FontWeight.Bold,
-                                color = if (here != null && o.price < here) com.dealsmasr.app.ui.theme.Success else Color.Unspecified)
-                        }
-                    }
-                }
                 if (here != null) {
-                    val cheapest = r.web.minOf { it.price }
-                    Text(if (cheapest < here) "💡 فيه سعر أرخص على النت (${Money.egp(cheapest)}) — اتأكد إنه نفس الموديل" else "✅ ده أرخص من كل اللي لقيناه على جوجل مصر",
-                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
-                        color = if (cheapest < here) Color(0xFFD97706) else com.dealsmasr.app.ui.theme.Success)
+                    val others = all.filter { !it.here }
+                    val cheapestOther = others.minOfOrNull { it.price }
+                    when {
+                        cheapestOther == null -> {}
+                        cheapestOther < here * 0.99 -> Text("💡 فيه أرخص بـ ${Money.egp(here - cheapestOther)} — دوس عليه وافتح اللينك",
+                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = Color(0xFFD97706))
+                        else -> Text("✅ صفقة ناجحة — ده أرخص سعر لقيناه في مصر (بتوفّر لحد ${Money.egp(others.maxOf { it.price } - here)})",
+                            style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Black, color = com.dealsmasr.app.ui.theme.Success)
+                    }
                 }
             }
             r.cheaper?.let { ch ->

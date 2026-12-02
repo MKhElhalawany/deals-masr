@@ -87,7 +87,7 @@ fun AuroraBackground(modifier: Modifier = Modifier) {
     }
 }
 
-/** Opening animation (~1.2 s): the logo springs in with a gold glow, then the name. */
+/** Opening animation (~2 s): the logo springs in with a gold glow, then the name. */
 @Composable
 fun AppSplash(onDone: () -> Unit) {
     val logo = remember { Animatable(0.4f) }
@@ -98,10 +98,10 @@ fun AppSplash(onDone: () -> Unit) {
         logo.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow))
     }
     LaunchedEffect(Unit) {
-        glow.animateTo(1f, tween(700))
-        text.animateTo(1f, tween(350))
-        kotlinx.coroutines.delay(250)
-        out.animateTo(0f, tween(280))
+        glow.animateTo(1f, tween(800))
+        text.animateTo(1f, tween(450))
+        kotlinx.coroutines.delay(700)   // ~2 s in all: long enough to see the logo and the name
+        out.animateTo(0f, tween(350))
         onDone()
     }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = out.value }.background(Night), contentAlignment = Alignment.Center) {

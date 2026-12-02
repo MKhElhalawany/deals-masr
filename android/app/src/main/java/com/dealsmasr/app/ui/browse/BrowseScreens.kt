@@ -458,42 +458,49 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                 "🔎 بندوّر كمان على: " + groups!!.flatten().filter { !it.equals(applied, true) }.take(6).joinToString("، "),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp), maxLines = 1)
-            if (subs.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item { androidx.compose.material3.FilterChip(selected = sub == null, onClick = { sub = null }, label = { Text("كل $main") }) }
-                items(subs.size) { i -> val x = subs[i]
-                    androidx.compose.material3.FilterChip(selected = sub == x, onClick = { sub = x },
-                        leadingIcon = { Text(SUB_EMOJI[x] ?: "") }, label = { Text(x) })
                 }
-            }
-                    if (types.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        items(types.size) { i ->
-                            val t = types[i].first
-                            androidx.compose.material3.FilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(t.trim()) })
+                        if (subs.isNotEmpty()) item {
+                            com.dealsmasr.app.ui.components.DropChip((sub?.let { (SUB_EMOJI[it] ?: "") + " " + it } ?: "📂 كل $main"), sub != null) { close ->
+                                androidx.compose.material3.DropdownMenuItem({ Text("كل $main") }, { sub = null; close() })
+                                subs.forEach { x -> androidx.compose.material3.DropdownMenuItem({ Text((SUB_EMOJI[x] ?: "") + "  " + x) }, { sub = x; close() }) }
+                            }
                         }
-                    }
-                }
-                    androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item {
-                            androidx.compose.material3.FilterChip(selected = activeFilters > 0, onClick = { filters = true },
-                                leadingIcon = { Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp)) },
-                                label = { Text(if (activeFilters > 0) "فلاتر ($activeFilters)" else "فلاتر") })
+                        if (types.isNotEmpty()) item {
+                            com.dealsmasr.app.ui.components.DropChip(type?.trim() ?: "🏷️ النوع", type != null) { close ->
+                                androidx.compose.material3.DropdownMenuItem({ Text("كل الأنواع") }, { type = null; close() })
+                                types.forEach { (t, _) -> androidx.compose.material3.DropdownMenuItem({ Text(t.trim()) }, { type = t; close() }) }
+                            }
                         }
                         item {
-                            androidx.compose.material3.FilterChip(selected = sort != "discount", onClick = {
-                                sort = when (sort) { "discount" -> "price_asc"; "price_asc" -> "price_desc"; "price_desc" -> "newest"; else -> "discount" }
-                            }, label = { Text(when (sort) { "price_asc" -> "↑ الأرخص"; "price_desc" -> "↓ الأغلى"; "newest" -> "🆕 الأحدث"; else -> "🔥 أعلى خصم" }) })
+                            val names = com.dealsmasr.app.ui.deals.STORES.filter { it.first in stores }.joinToString("، ") { it.second }
+                            com.dealsmasr.app.ui.components.DropChip(if (stores.isEmpty()) "🏬 كل المتاجر" else "🏬 $names", stores.isNotEmpty()) { close ->
+                                androidx.compose.material3.DropdownMenuItem({ Text("كل المتاجر") }, { stores = emptySet(); close() })
+                                com.dealsmasr.app.ui.deals.STORES.forEach { (id, name) ->
+                                    androidx.compose.material3.DropdownMenuItem({ Text((if (id in stores) "✓ " else "") + name) },
+                                        { stores = if (id in stores) stores - id else stores + id })
+                                }
+                            }
                         }
-                        items(com.dealsmasr.app.ui.deals.STORES.size) { i ->
-                            val (id, name) = com.dealsmasr.app.ui.deals.STORES[i]
-                            androidx.compose.material3.FilterChip(selected = id in stores, onClick = { stores = if (id in stores) stores - id else stores + id },
-                                label = { Text(name) })
+                        item {
+                            com.dealsmasr.app.ui.components.DropChip(if (minPct == 0) "٪ أي خصم" else "٪ +$minPct%", minPct > 0) { close ->
+                                listOf(0, 30, 50, 70).forEach { p ->
+                                    androidx.compose.material3.DropdownMenuItem({ Text(if (p == 0) "أي خصم" else "+$p%") }, { minPct = p; close() })
+                                }
+                            }
                         }
-                        items(listOf(30, 50, 70).size) { i ->
-                            val p = listOf(30, 50, 70)[i]
-                            androidx.compose.material3.FilterChip(selected = minPct == p, onClick = { minPct = if (minPct == p) 0 else p }, label = { Text("+$p%") })
+                        item {
+                            val sorts = listOf("discount" to "🔥 أعلى خصم", "price_asc" to "↑ الأرخص", "price_desc" to "↓ الأغلى", "newest" to "🆕 الأحدث")
+                            com.dealsmasr.app.ui.components.DropChip(sorts.first { it.first == sort }.second, sort != "discount") { close ->
+                                sorts.forEach { (k, l) -> androidx.compose.material3.DropdownMenuItem({ Text(l) }, { sort = k; close() }) }
+                            }
+                        }
+                        if (styles.isNotEmpty()) item {
+                            com.dealsmasr.app.ui.components.DropChip(style ?: "✨ الستايل", style != null) { close ->
+                                androidx.compose.material3.DropdownMenuItem({ Text("كل الستايلات") }, { style = null; close() })
+                                styles.forEach { (st, _) -> androidx.compose.material3.DropdownMenuItem({ Text(st) }, { style = st; close() }) }
+                            }
                         }
                     }
             }

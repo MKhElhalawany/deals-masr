@@ -209,7 +209,8 @@ async function scanQueue(store: string, n: number) {
       const jsonUrl = store === "townteam" ? townTeamJsonUrl(t.url) : null;
       const [code, html] = await fetchPage(jsonUrl && robots.ok(jsonUrl) ? jsonUrl : t.url);
       if ([403, 429, 503].includes(code)) throw new Blocked(`HTTP ${code}`);
-      const [parsed, cards] = jsonUrl && html.trimStart().startsWith("{") ? parseTownTeamJson(html) : spec.parse(html);
+      const collection = (t.url.match(/\/collections\/([a-z0-9\-]+)/i) ?? [])[1] ?? "";
+      const [parsed, cards] = jsonUrl && html.trimStart().startsWith("{") ? parseTownTeamJson(html, collection) : spec.parse(html);
       const noDeal = store === "amazon" ? [] : [...lastNoDeal];   // read right after parsing (no await in between)
       const items: any[] = [...parsed];
       if (store === "amazon") {
@@ -218,6 +219,9 @@ async function scanQueue(store: string, n: number) {
       }
       const fp = fingerprint(parsed);
       const res = items.length ? await ingest(items) : { accepted: 0, events: [], notifications: [] };
+      // categories the store tells us for sure (Town Team kids) override an earlier guess
+      const sure = items.filter((x) => x.category).reduce((m: Record<string, string[]>, x) => ((m[x.category] ??= []).push(x.id), m), {});
+      for (const [cat, ids] of Object.entries(sure)) await rest("POST", "rpc/force_category", { p_ids: ids, p_cat: cat }).catch(() => {});
       if (noDeal.length) await rest("POST", "rpc/deactivate_seen_without_deal", { p_ids: noDeal.slice(0, 500) });
       const pushed = await dealPushes(res.events, STORE_NAMES);
       await personalPushes(res.notifications);

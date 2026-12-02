@@ -90,6 +90,20 @@ async function liveOffers(q: string): Promise<{ store: string; title: string; ur
 }
 
 /** which candidates are the SAME product (model/size/pack) — AI when available, else strict title similarity */
+/** Model codes in a title ("KB2089", "HD9252/91", "AFS-330") — not sizes / powers like 1800W, 5.5L, 128GB. */
+function modelCodes(t: string): string[] {
+  return [...new Set((t.match(/[a-z0-9][a-z0-9\-\/]{1,}[a-z0-9]/gi) ?? [])
+    .map((x) => x.toLowerCase().replace(/[-\/]/g, ""))
+    .filter((x) => /\d/.test(x) && /[a-z]/.test(x) && x.length >= 3 &&
+      !/^\d+(\.\d+)?(gb|tb|mb|w|kw|l|ml|mah|hz|inch|in|cm|mm|kg|g|v|pcs|pc|x|k|m|mp|ghz)$/.test(x) && !/^(19|20)\d\d$/.test(x)))];
+}
+/** Same model? When the deal has a model code, the other title must carry it (exact model, not "something close"). */
+function sameModel(codes: string[], title: string): boolean {
+  if (!codes.length) return true;
+  const t = title.toLowerCase().replace(/[-\/\s]/g, "");
+  return codes.some((c) => t.includes(c));
+}
+
 async function sameProduct<T extends { title: string; price: number }>(title: string, price: number, pool: T[]): Promise<T[]> {
   if (!pool.length) return [];
   const g = await gemini("You match products. Given a target product and numbered candidates, return a JSON array of the numbers " +
@@ -186,9 +200,13 @@ async function verify(dealId: string) {
     const rows = await rest("GET", `deals?select=id,store_id,title,url,current_price,image_url,last_checked&id=neq.${enc(dealId)}&last_checked=gt.${enc(new Date(Date.now() - 14 * 86400_000).toISOString())}&and=(${toks.slice(0, 2).map(ilikeWord).join(",")})&order=current_price.asc&limit=25`).catch(() => []);
     pool = rows.map((o: any) => ({ id: o.id, store: o.store_id, title: o.title, url: o.url, price: Number(o.current_price), image_url: o.image_url }));
   }
-  const [live, web] = await Promise.all([liveOffers(words(d.title).slice(0, 6).join(" ")), webOffers(words(d.title).slice(0, 8).join(" "), price)]);
+  // search by brand + name + the exact model code (so Google returns this model, not similar ones)
+  const codes = modelCodes(d.title);
+  const q = [...new Set([...words(d.title).slice(0, 5), ...codes.slice(0, 2)])].join(" ");
+  const [live, web] = await Promise.all([liveOffers(words(d.title).slice(0, 6).join(" ")), webOffers(q, price)]);
   for (const o of web) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
   for (const o of live) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
+  pool = pool.filter((p) => sameModel(codes, p.title));   // a different model is never "the same product"
   const matches = await sameProduct(d.title, price, pool.slice(0, 40));
   const cheapest = matches.length ? matches.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   const cheaper: any = cheapest && cheapest.price < price * 0.97
@@ -256,7 +274,7 @@ async function verify(dealId: string) {
   const others = offers.filter((o) => !o.here);
   // everything else Google Egypt found at a believable price (maybe a close model) — shown separately, cheapest first
   const webList = pool.filter((p) => !matches.includes(p as any) && p.url !== d.url && p.price > price * 0.4 && p.price < price * 2.5 &&
-      similarity(p.title, d.title) >= 0.35)
+      (codes.length ? true : similarity(p.title, d.title) >= 0.5))
     .sort((a, b) => a.price - b.price).slice(0, 8)
     .map((p) => ({ store: storeName(p.store), title: String(p.title).slice(0, 90), price: p.price, url: p.url }));
   const saving = !cheaper && others.length ? Math.max(0, Math.round(Math.max(...others.map((o) => o.price)) - price)) : 0;

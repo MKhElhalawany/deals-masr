@@ -208,7 +208,17 @@ class DealsRepository(
     data class PriceOffer(val store: String, val price: Double, val url: String, val here: Boolean)
 
     suspend fun verify(id: String): Verdict {
-        val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "verify"); put("deal_id", id) })).jsonObject
+        // the first check of a product can take longer than one request allows; the server keeps working and saves the
+        // answer, so trying again (quietly) gets it instead of showing "no internet"
+        val raw = run {
+            var last: Exception? = null
+            repeat(3) { attempt ->
+                try { return@run supabase.fn("api", buildJsonObject { put("action", "verify"); put("deal_id", id) }) }
+                catch (e: java.io.IOException) { last = e; kotlinx.coroutines.delay(if (attempt == 0) 2000 else 4000) }
+            }
+            throw last!!
+        }
+        val o = json.parseToJsonElement(raw).jsonObject
         o.str("error")?.let { throw IllegalStateException(it) }
         val f = o["facts"] as? JsonObject
         val ch = o["cheaper"] as? JsonObject

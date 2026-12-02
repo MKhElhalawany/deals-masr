@@ -8,6 +8,7 @@ export type Item = {
   min_pct?: number;      // Amazon: listing guarantees "X% off or more" but shows no old price
   best_price?: number;   // lower price with coupons / offers (shown as a note)
   brand?: string | null; seller?: string | null;
+  category?: string | null;   // known for sure by the store's own data (e.g. Town Team kids' collections)
 };
 /** ids of products seen on a page WITHOUT a discount (their old deals are removed at once) */
 export let lastNoDeal: string[] = [];
@@ -192,7 +193,10 @@ export function townTeamJsonUrl(pageUrl: string): string | null {
   return j.toString();
 }
 
-export function parseTownTeamJson(text: string): [Item[], number] {
+const KIDS = /(\bkids?\b|\bboys?\b|\bgirls?\b|junior|child|baby|toddler|teen|youth|اطفال|أطفال|ولادي|بناتي)/i;
+const AGE_SIZE = /^\s*\d{1,2}\s*(-\s*\d{1,2}\s*)?(y|yr|yrs|years?|m|months?|سنة|سنوات)\s*$/i;
+
+export function parseTownTeamJson(text: string, collection = ""): [Item[], number] {
   const data = JSON.parse(text);
   const products: any[] = data?.products ?? [];
   const out: Item[] = [];
@@ -208,8 +212,14 @@ export function parseTownTeamJson(text: string): [Item[], number] {
     if (!best) { if (p.handle) noDeal.push(`townteam:${p.handle}`); continue; }
     if (!p.handle || !p.title) continue;
     const img = p.images?.[0]?.src ?? null;
+    // kids? — the collection it came from, its type / tags, or age sizes ("4-5Y") on the variants
+    const sizes = (p.variants ?? []).flatMap((v: any) => [v.option1, v.option2, v.option3]).filter(Boolean).map(String);
+    const tags = Array.isArray(p.tags) ? p.tags.join(" ") : String(p.tags ?? "");
+    const kids = KIDS.test(collection) || KIDS.test(`${p.product_type ?? ""} ${tags} ${p.title}`) ||
+      (sizes.length > 0 && sizes.filter((x: string) => AGE_SIZE.test(x)).length >= Math.ceil(sizes.length / 2));
     out.push({ id: `townteam:${p.handle}`, store: "townteam", title: String(p.title), url: `https://townteam.com/products/${p.handle}`,
-      image_url: img ? (img.startsWith("//") ? "https:" + img : img) : null, current_price: best.cur, original_price: best.orig });
+      image_url: img ? (img.startsWith("//") ? "https:" + img : img) : null, current_price: best.cur, original_price: best.orig,
+      category: kids ? "ملابس/أطفال" : null });
   }
   lastNoDeal = noDeal;
   return [out, products.length];

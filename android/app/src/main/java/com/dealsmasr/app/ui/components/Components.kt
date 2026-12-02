@@ -318,3 +318,14 @@ class HideOnScroll {
 
 @androidx.compose.runtime.Composable
 fun rememberHideOnScroll(): HideOnScroll = androidx.compose.runtime.remember { HideOnScroll() }
+
+/** A compact filter button that opens its choices in a small list (keeps every filter on one short line). */
+@androidx.compose.runtime.Composable
+fun DropChip(label: String, active: Boolean, items: @androidx.compose.runtime.Composable (close: () -> Unit) -> Unit) {
+    var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Box {
+        androidx.compose.material3.FilterChip(selected = active, onClick = { open = true },
+            label = { Text(label, maxLines = 1) }, trailingIcon = { Text("▾") })
+        androidx.compose.material3.DropdownMenu(open, { open = false }) { items { open = false } }
+    }
+}
