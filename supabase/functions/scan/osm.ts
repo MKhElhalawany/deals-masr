@@ -124,6 +124,7 @@ export async function ingestOsm(rest: Rest, elements: any[]): Promise<{ places: 
       address: [street, t["addr:suburb"], t["addr:city"]].filter(Boolean).join("، ").slice(0, 200) || null,
       city, website: (t.website || t["contact:website"] || null)?.slice(0, 200) ?? null,
       opening_hours: t.opening_hours?.slice(0, 120) ?? null, delivery: t.delivery === "yes" ? true : t.delivery === "no" ? false : null,
+      brand_wikidata: /^Q\d+$/.test(t["brand:wikidata"] ?? "") ? t["brand:wikidata"] : null,
       updated_at: new Date().toISOString(),
     });
   }
@@ -157,4 +158,23 @@ export async function classifyOthersAi(rest: Rest, n = 80): Promise<Record<strin
   const seen = new Set(out.map((o) => Number(o.n)));
   for (const [i, r] of rows.entries()) if (!seen.has(i)) await rest("PATCH", `restaurants?id=eq.${encodeURIComponent(r.id)}`, { sub: "عام" });
   return { classified: done, batch: rows.length };
+}
+
+/** Brand logos from Wikidata (P154 "logo image" → Wikimedia Commons), for chains OSM links to a Wikidata brand. */
+export async function fetchLogos(rest: Rest, n = 40): Promise<Record<string, unknown>> {
+  const rows: { brand_wikidata: string }[] = await rest("GET",
+    `restaurants?select=brand_wikidata&logo=is.null&brand_wikidata=not.is.null&limit=400`, undefined, "");
+  const ids = [...new Set((rows ?? []).map((r) => r.brand_wikidata))].slice(0, n);
+  if (!ids.length) return { done: true };
+  const r = await fetch(`https://www.wikidata.org/w/api.php?action=wbgetentities&ids=${ids.join("|")}&props=claims&format=json`,
+    { signal: AbortSignal.timeout(20000), headers: { "User-Agent": "Lo2ta-deals-app/1.0 (restaurant logos)" } }).catch(() => null);
+  const ents = r?.ok ? (await r.json()).entities ?? {} : {};
+  let set = 0;
+  for (const id of ids) {
+    const file = ents[id]?.claims?.P154?.[0]?.mainsnak?.datavalue?.value;
+    const logo = typeof file === "string" ? `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file.replace(/ /g, "_"))}?width=160` : "none";
+    await rest("PATCH", `restaurants?brand_wikidata=eq.${id}&logo=is.null`, { logo });
+    if (logo !== "none") set++;
+  }
+  return { checked: ids.length, logos: set };
 }

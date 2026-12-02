@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -87,7 +88,7 @@ fun kmText(km: Double?) = when {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RestaurantsScreen(onBack: () -> Unit, onChain: (String, String) -> Unit, onOffers: () -> Unit) {
+fun RestaurantsScreen(onBack: () -> Unit, onChain: (String, String, String?, String) -> Unit, onOffers: () -> Unit) {
     val c = appContainer()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -170,7 +171,7 @@ fun RestaurantsScreen(onBack: () -> Unit, onChain: (String, String) -> Unit, onO
                     Text(if (nearMe) "مالقيناش مطاعم من النوع ده قريب منك" else "لسه بنجهّز دليل المطاعم أو مفيش نتايج — جرب كلمة تانية",
                         Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                else -> items(list, key = { it.chain }) { r -> ChainRow(r) { onChain(r.chain, r.name) } }
+                else -> items(list, key = { it.chain }) { r -> ChainRow(r) { onChain(r.chain, r.name, r.logo, r.grp) } }
             }
             item {
                 Text("بيانات المطاعم من © OpenStreetMap contributors — العناوين والأرقام ممكن تكون اتغيرت، اتأكد قبل ما تروح.",
@@ -185,8 +186,7 @@ private fun ChainRow(r: DealsRepository.RChain, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).background(Brush.linearGradient(listOf(Color(0xFFE07B00), Color(0xFFF2A93B))), CircleShape),
-                contentAlignment = Alignment.Center) { Text(GROUP_EMOJI[r.grp] ?: "🍽️", style = MaterialTheme.typography.titleLarge) }
+            RestLogo(r.logo, r.grp, 48)
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(r.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -198,9 +198,24 @@ private fun ChainRow(r: DealsRepository.RChain, onClick: () -> Unit) {
     }
 }
 
+/** the restaurant's logo on a white circle; the cuisine emoji while it loads or when there is none */
+@Composable
+fun RestLogo(url: String?, grp: String, size: Int) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Color(0xFFE07B00), Color(0xFFF2A93B)))),
+        contentAlignment = Alignment.Center) {
+        Text(GROUP_EMOJI[grp] ?: "🍽️", style = if (size >= 64) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge)
+        if (!url.isNullOrBlank()) coil.compose.SubcomposeAsyncImage(model = url, contentDescription = null,
+            modifier = Modifier.fillMaxSize().background(Color.White).padding((size / 10).dp),
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            error = { Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color(0xFFE07B00), Color(0xFFF2A93B)))),
+                contentAlignment = Alignment.Center) { Text(GROUP_EMOJI[grp] ?: "🍽️") } },
+            loading = {})
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RestaurantChainScreen(chain: String, name: String, onBack: () -> Unit) {
+fun RestaurantChainScreen(chain: String, name: String, onBack: () -> Unit, logo: String? = null, grp: String? = null) {
     val c = appContainer()
     val ctx = LocalContext.current
     var loc by remember { mutableStateOf<Pair<Double, Double>?>(null) }
@@ -228,6 +243,16 @@ fun RestaurantChainScreen(chain: String, name: String, onBack: () -> Unit) {
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } })
     }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    RestLogo(info?.logo ?: logo, grp ?: "", 72)
+                    Column {
+                        Text(name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        branches?.let { b -> Text("${b.size} فرع" + (b.firstOrNull()?.km?.let { " · أقرب فرع ${kmText(it)}" } ?: ""),
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                    }
+                }
+            }
             item {
                 val hot = info?.hotline
                 val firstPhone = branches?.firstOrNull { it.phone != null }?.phone ?: info?.phone
@@ -284,8 +309,20 @@ fun RestaurantChainScreen(chain: String, name: String, onBack: () -> Unit) {
                     }
                 }
             }
+            val webOffers = info?.offers.orEmpty()
+            if (posts.isNotEmpty() || webOffers.isNotEmpty()) {
+                item { Text("🔥 عروض $name", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+                items(webOffers.take(6), key = { "wo_" + it.second }) { (t, u, sn) ->
+                    Surface(onClick = { openUrl(ctx, u) }, shape = RoundedCornerShape(12.dp), color = Color(0xFF2A1420), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("🔥 $t", fontWeight = FontWeight.Bold, maxLines = 2, style = MaterialTheme.typography.bodyMedium)
+                            if (sn.isNotBlank()) Text(sn, maxLines = 3, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(Uri.parse(u).host?.removePrefix("www.").orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
             if (posts.isNotEmpty()) {
-                item { Text("🔥 عروض ${name} الأخيرة", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
                 items(posts.take(6), key = { it.key }) { p ->
                     Surface(onClick = { p.url?.let { openUrl(ctx, it) } }, shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surface,
                         modifier = Modifier.fillMaxWidth()) {

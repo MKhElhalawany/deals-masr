@@ -212,6 +212,7 @@ create trigger call_scan after insert or update of status on public.orders for e
     for i in range(26):
         S.sql(ref, f"select cron.schedule('osm-{i}', '{(i * 3) % 60} {2 + (i * 3) // 60} * * 5', $c$select app_private.call_scan('{{\"job\":\"osm\",\"tile\":{i}}}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('osm-ai', '*/4 * * * *', $c$select app_private.call_scan('{\"job\":\"osm_ai\"}'::jsonb) where exists (select 1 from public.restaurants where grp = 'أخرى' and sub is null)$c$)")
+    S.sql(ref, "select cron.schedule('osm-logos', '*/7 * * * *', $c$select app_private.call_scan('{\"job\":\"osm_logos\"}'::jsonb) where exists (select 1 from public.restaurants where logo is null and brand_wikidata is not null)$c$)")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear
@@ -319,7 +320,8 @@ create trigger call_scan after insert or update of status on public.orders for e
         cnt = (S.sql(ref, "select count(*)::int as n, count(distinct chain)::int as c, "
                           "coalesce(extract(epoch from now() - max(updated_at)) / 86400, 99)::float as age from public.restaurants") or [{}])[0]
         print(f"restaurants: {cnt.get('n')} places, {cnt.get('c')} chains, refreshed {cnt.get('age', 99):.1f} days ago")
-        if (cnt.get("n") or 0) < 1000 or (cnt.get("age") or 99) > 7:   # weekly refresh from the runner
+        old = (S.sql(ref, "select (max(updated_at) < '2026-12-02 15:40+00')::bool as o from public.restaurants") or [{}])[0].get("o")
+        if (cnt.get("n") or 0) < 1000 or (cnt.get("age") or 99) > 7 or old:   # weekly refresh from the runner (+ once for brand ids)
             # the runner asks Overpass itself (Supabase's address is refused by the main Overpass server) and hands
             # the places to the scan function, which classifies and stores them
             tiles = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "osm_tiles"}, timeout=60).json()["tiles"]

@@ -291,16 +291,22 @@ async function restaurantInfo(b: any) {
   const call = (q: string) => fetch("https://google.serper.dev/search", { method: "POST", signal: AbortSignal.timeout(7000),
     headers: { "X-API-KEY": key, "Content-Type": "application/json" }, body: JSON.stringify({ q, gl: "eg", hl: "ar", num: 10 }) })
     .then((x) => x.ok ? x.json() : null).catch(() => null);
-  const [menu, offers] = await Promise.all([call(`${name} منيو أسعار رقم الخط الساخن`), call(`${name} عروض`)]);
+  const [menu, offers] = await Promise.all([call(`${name} منيو أسعار رقم الخط الساخن`), call(`عروض ${name} اليوم`)]);
   const items: any[] = [...(menu?.organic ?? []), ...(offers?.organic ?? [])];
+  // the restaurant's current offers as Google Egypt shows them (newest pages first when dated)
+  const offerLinks = (offers?.organic ?? []).filter((o: any) => typeof o.link === "string" && o.link.startsWith("https://") &&
+      /عرض|عروض|خصم|offer|deal|promo|%/i.test(`${o.title ?? ""} ${o.snippet ?? ""}`))
+    .slice(0, 8).map((o: any) => ({ title: String(o.title ?? "").slice(0, 90), url: o.link, snippet: String(o.snippet ?? "").slice(0, 200), date: o.date ?? null }));
   const kg = menu?.knowledgeGraph ?? {};
   const text = items.map((o) => `${o.title ?? ""} ${o.snippet ?? ""}`).join(" ") + " " + JSON.stringify(kg);
   const hotline = (text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).match(/(?<!\d)(1[5-9]\d{3})(?!\d)/) ?? [])[1] ?? null;
   const seen = new Set<string>();
-  const links = items.filter((o) => typeof o.link === "string" && o.link.startsWith("https://") && !seen.has(o.link) && seen.add(o.link) &&
+  const links = (menu?.organic ?? []).filter((o: any) => typeof o.link === "string" && o.link.startsWith("https://") && !seen.has(o.link) && seen.add(o.link) &&
       !/facebook\.com\/(sharer|login)|youtube|tiktok/.test(o.link))
-    .slice(0, 10).map((o) => ({ title: String(o.title ?? "").slice(0, 90), url: o.link, snippet: String(o.snippet ?? "").slice(0, 160) }));
-  const v = { hotline, links, phone: kg.phone ?? null, address: kg.address ?? null, rating: kg.rating ?? null };
+    .slice(0, 10).map((o: any) => ({ title: String(o.title ?? "").slice(0, 90), url: o.link, snippet: String(o.snippet ?? "").slice(0, 160) }));
+  const logo = typeof kg.imageUrl === "string" && kg.imageUrl.startsWith("https://") ? kg.imageUrl : null;
+  if (logo) await rest("PATCH", `restaurants?chain_name=eq.${enc(name)}&logo=is.null`, { logo }, "return=minimal").catch(() => {});
+  const v = { hotline, links, offers: offerLinks, logo, phone: kg.phone ?? null, address: kg.address ?? null, rating: kg.rating ?? null };
   if (restInfoCache.size > 1000) restInfoCache.clear();
   restInfoCache.set(name, { at: Date.now(), v });
   return v;

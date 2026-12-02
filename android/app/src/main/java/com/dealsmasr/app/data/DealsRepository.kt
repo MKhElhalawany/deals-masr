@@ -358,10 +358,11 @@ class DealsRepository(
 
     // ───────── restaurants (OpenStreetMap directory on our server)
     data class RChain(val chain: String, val name: String, val grp: String, val sub: String?, val branches: Int, val km: Double?,
-                      val phone: String?, val offers: Int)
+                      val phone: String?, val offers: Int, val logo: String? = null)
     data class RBranch(val id: String, val name: String, val lat: Double, val lon: Double, val phone: String?, val address: String?,
                        val city: String?, val hours: String?, val website: String?, val km: Double?)
-    data class RInfo(val hotline: String?, val phone: String?, val address: String?, val links: List<Triple<String, String, String>>)
+    data class RInfo(val hotline: String?, val phone: String?, val address: String?, val links: List<Triple<String, String, String>>,
+                     val offers: List<Triple<String, String, String>> = emptyList(), val logo: String? = null)
 
     suspend fun restaurantChains(lat: Double?, lon: Double?, grp: String?, sub: String?, q: String?, offersOnly: Boolean): List<RChain> =
         rows(supabase.rpcWith("restaurant_chains", buildJsonObject {
@@ -371,7 +372,7 @@ class DealsRepository(
             put("p_offers", offersOnly); put("p_limit", 120)
         })).map {
             RChain(it.str("chain").orEmpty(), it.str("chain_name").orEmpty(), it.str("grp").orEmpty(), it.str("sub"),
-                (it["branches"] as? JsonPrimitive)?.intOrNull ?: 1, it.num("nearest_km"), it.str("phone"), (it["offers"] as? JsonPrimitive)?.intOrNull ?: 0)
+                (it["branches"] as? JsonPrimitive)?.intOrNull ?: 1, it.num("nearest_km"), it.str("phone"), (it["offers"] as? JsonPrimitive)?.intOrNull ?: 0, it.str("logo"))
         }
 
     suspend fun restaurantBranches(chain: String, lat: Double?, lon: Double?): List<RBranch> =
@@ -384,10 +385,10 @@ class DealsRepository(
 
     suspend fun restaurantInfo(name: String): RInfo {
         val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "restaurant_info"); put("name", name) })).jsonObject
-        return RInfo(o.str("hotline"), o.str("phone"), o.str("address"),
-            (o["links"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
-                (e as? JsonObject)?.let { x -> x.str("url")?.let { u -> Triple(x.str("title").orEmpty(), u, x.str("snippet").orEmpty()) } }
-            })
+        fun list(k: String) = (o[k] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
+            (e as? JsonObject)?.let { x -> x.str("url")?.let { u -> Triple(x.str("title").orEmpty(), u, x.str("snippet").orEmpty()) } }
+        }
+        return RInfo(o.str("hotline"), o.str("phone"), o.str("address"), list("links"), list("offers"), o.str("logo"))
     }
 
     data class MenuItem(val section: String, val name: String, val price: Double, val note: String)
