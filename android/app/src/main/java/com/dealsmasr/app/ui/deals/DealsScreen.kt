@@ -121,6 +121,10 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                             Text(t?.labelAr ?: "الكل", color = if (key == tier && t != null) tierColor(key) else MaterialTheme.colorScheme.onSurface)
                         })
                 }
+                // Telegram-channel deals sit with the other deal types (opens its own page)
+                Tab(selected = false, onClick = onCrazy, text = {
+                    Text("📣 عروض مجمعة", color = androidx.compose.ui.graphics.Color(0xFFFF5A7A), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                })
             }
             com.dealsmasr.app.ui.browse.CategoryChips(com.dealsmasr.app.ui.browse.CATEGORY_MENU.map { it.first }, cat, { cat = it }, "كل الأقسام")
             // inside a department: its sections (رجالي / حريمي / أطفال… — موبايلات / لابتوب…) like the home screen
@@ -135,11 +139,6 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
             }
           }
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item {
-                    androidx.compose.material3.AssistChip(onClick = onCrazy, label = { Text("📣 عروض مجمعة", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
-                        colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(containerColor = androidx.compose.ui.graphics.Color(0xFFB3123A),
-                            labelColor = androidx.compose.ui.graphics.Color.White))
-                }
                 item { FilterChip(selected = stores.isEmpty(), onClick = { stores = emptySet() }, label = { Text("كل المتاجر") }) }
                 items(STORES) { (id, name) ->
                     FilterChip(selected = id in stores, onClick = { stores = if (id in stores) stores - id else stores + id },
