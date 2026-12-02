@@ -53,23 +53,35 @@ export function chainOf(tags: Record<string, string>): { chain: string; chainNam
   return { chain: key || normAr(disp) || "x", chainName: disp || tags.name || "" };
 }
 
-export async function runOsm(rest: Rest, kind: string): Promise<Record<string, unknown>> {
-  if (!/^(restaurant|fast_food|cafe)$/.test(kind)) return { error: "kind" };
-  const q = `[out:json][timeout:170];area["ISO3166-1"="EG"][admin_level=2]->.eg;nwr["amenity"="${kind}"]["name"](area.eg);out center tags;`;
+/** Egypt in tiles (south, west, north, east) — small enough for a quick Overpass answer each */
+export const TILES: [number, number, number, number][] = [
+  [29.7, 31.0, 30.3, 31.6], [29.7, 31.6, 30.3, 32.5], [30.3, 30.6, 30.75, 31.6], [30.3, 31.6, 31.4, 32.6],   // Cairo/Giza · Suez · Qalyubia · Canal
+  [30.75, 30.8, 31.6, 31.6], [30.6, 29.3, 31.4, 30.8], [30.75, 31.6, 31.7, 32.0],                       // Delta · Alexandria/Beheira · Damietta/Dakahlia
+  [24.0, 30.5, 29.7, 34.0], [27.0, 32.6, 31.4, 35.0], [29.0, 24.7, 31.7, 29.3],                          // Upper Egypt · Red Sea/Sinai · North coast
+  [29.7, 29.0, 30.3, 31.0],                                                                             // Fayoum / 6th October west
+];
+
+export async function runOsm(rest: Rest, tile: number): Promise<Record<string, unknown>> {
+  const t0 = TILES[tile];
+  if (!t0) return { error: "tile" };
+  const q = `[out:json][timeout:90];nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](${t0.join(",")});out center tags;`;
   let data: any = null;
-  for (const host of ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter"]) {
-    const r = await fetch(host, { method: "POST", signal: AbortSignal.timeout(140_000),
-      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Lo2ta-deals-app/1.0 (restaurants directory; weekly)" },
-      body: "data=" + encodeURIComponent(q) }).catch(() => null);
+  const tried: string[] = [];
+  for (const host of ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]) {
+    const r = await fetch(host, { method: "POST", signal: AbortSignal.timeout(100_000),
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Lo2ta-deals-app/1.0 (restaurants directory; weekly)", Accept: "application/json" },
+      body: "data=" + encodeURIComponent(q) }).catch((e) => { tried.push(`${host.split("/")[2]}: ${String(e).slice(0, 60)}`); return null; });
+    if (r) tried.push(`${host.split("/")[2]}: ${r.status}`);
     if (r?.ok) { data = await r.json().catch(() => null); if (data?.elements) break; }
   }
-  if (!data?.elements) return { error: "overpass unavailable" };
+  if (!data?.elements) return { error: "overpass unavailable", tried };
   const rows = [];
   for (const e of data.elements as any[]) {
     const t: Record<string, string> = e.tags ?? {};
     const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
     if (!t.name || typeof lat !== "number" || typeof lon !== "number") continue;
     const { chain, chainName } = chainOf(t);
+    const kind = t.amenity ?? "restaurant";
     const c = classify(t, kind);
     const street = [t["addr:housenumber"], t["addr:street"]].filter(Boolean).join(" ");
     const city = t["addr:city"] || t["addr:suburb"] || t["addr:district"] || null;
@@ -85,5 +97,5 @@ export async function runOsm(rest: Rest, kind: string): Promise<Record<string, u
   }
   for (let i = 0; i < rows.length; i += 500)
     await rest("POST", "restaurants", rows.slice(i, i + 500), "return=minimal,resolution=merge-duplicates");
-  return { kind, places: rows.length };
+  return { tile, places: rows.length };
 }

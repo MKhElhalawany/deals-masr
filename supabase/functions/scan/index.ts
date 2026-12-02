@@ -503,7 +503,7 @@ Deno.serve(async (req) => {
     let out: unknown;
     if (body.job === "order") out = await runOrder(String(body.id));
     else if (body.job === "probe") out = await probe(String(body.url));
-    else if (body.job === "osm") out = await runOsm(rest, String(body.kind ?? "restaurant"));
+    else if (body.job === "osm") out = await runOsm(rest, Number(body.tile ?? 0));
     else if (body.job === "tg_digest") out = await dealsBotDigest(rest);
     else if (body.job === "tg_hook_secret") out = { secret: await decideToken("tgbot", "hook") };   // for registering the webhook (CI, masked)
     else if (body.job === "telegram") out = await runTelegram(String(body.channel ?? "deals_me"));
