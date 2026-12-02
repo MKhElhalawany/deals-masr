@@ -204,7 +204,7 @@ class DealsRepository(
     data class Verdict(val verdict: String, val code: String, val score: Int?, val explanation: String, val ai: Boolean,
                        val lowest: Double?, val highest: Double?, val days: Double?, val observations: Int,
                        val cheaper: DealDto?, val cheaperStore: String?,
-                       val offers: List<PriceOffer> = emptyList(), val saving: Double = 0.0)
+                       val offers: List<PriceOffer> = emptyList(), val saving: Double = 0.0, val web: List<PriceOffer> = emptyList())
     data class PriceOffer(val store: String, val price: Double, val url: String, val here: Boolean)
 
     suspend fun verify(id: String): Verdict {
@@ -225,7 +225,11 @@ class DealsRepository(
             (o["offers"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
                 (e as? JsonObject)?.let { x -> x.num("price")?.let { pr -> PriceOffer(x.str("store").orEmpty(), pr, x.str("url").orEmpty(),
                     (x["here"] as? JsonPrimitive)?.booleanOrNull == true) } }
-            }, o.num("saving") ?: 0.0)
+            }, o.num("saving") ?: 0.0,
+            (o["web"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
+                (e as? JsonObject)?.let { x -> x.num("price")?.let { pr ->
+                    PriceOffer(x.str("store").orEmpty() + (x.str("title")?.let { t -> " — " + t.take(50) } ?: ""), pr, x.str("url").orEmpty(), false) } }
+            })
     }
 
     // ───────── assistant

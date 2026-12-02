@@ -103,7 +103,7 @@ async function sameProduct<T extends { title: string; price: number }>(title: st
         .filter((p) => p.price > price * 0.3 && p.price < price * 3);   // guard against accessories / bundles
     } catch { /* fall through */ }
   }
-  return pool.filter((p) => similarity(p.title, title) >= 0.75 && p.price > price * 0.4 && p.price < price * 2.5);
+  return pool.filter((p) => similarity(p.title, title) >= 0.6 && p.price > price * 0.4 && p.price < price * 2.5);
 }
 
 /** Customer's 50% deposit screenshot → private storage, then the owner is notified (WhatsApp) by the scan function. */
@@ -166,7 +166,8 @@ async function verify(dealId: string) {
   if (!d) return { error: "العرض ده مبقاش موجود" };
   const price = Number(d.current_price);
   const cached = (await rest("GET", `deal_verdicts?select=result,created_at&deal_id=eq.${enc(dealId)}&price=eq.${price}`))[0];
-  if (cached && cached.result?.code !== "insufficient" && Array.isArray(cached.result?.offers) && Date.now() - Date.parse(cached.created_at) < 12 * 3600_000) return cached.result;
+  if (cached && cached.result?.code !== "insufficient" && Array.isArray(cached.result?.offers) && Array.isArray(cached.result?.web) &&
+      (cached.result.offers.length > 1 || cached.result.web.length > 0) && Date.now() - Date.parse(cached.created_at) < 12 * 3600_000) return cached.result;
 
   const hist: { current_price: string; original_price: string | null; checked_at: string }[] =
     await rest("GET", `price_history?select=current_price,original_price,checked_at&deal_id=eq.${enc(dealId)}&order=checked_at.asc&limit=500`);
@@ -185,7 +186,7 @@ async function verify(dealId: string) {
     const rows = await rest("GET", `deals?select=id,store_id,title,url,current_price,image_url,last_checked&id=neq.${enc(dealId)}&last_checked=gt.${enc(new Date(Date.now() - 14 * 86400_000).toISOString())}&and=(${toks.slice(0, 2).map(ilikeWord).join(",")})&order=current_price.asc&limit=25`).catch(() => []);
     pool = rows.map((o: any) => ({ id: o.id, store: o.store_id, title: o.title, url: o.url, price: Number(o.current_price), image_url: o.image_url }));
   }
-  const [live, web] = await Promise.all([liveOffers(words(d.title).slice(0, 6).join(" ")), webOffers(d.title.slice(0, 150), price)]);
+  const [live, web] = await Promise.all([liveOffers(words(d.title).slice(0, 6).join(" ")), webOffers(words(d.title).slice(0, 8).join(" "), price)]);
   for (const o of web) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
   for (const o of live) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
   const matches = await sameProduct(d.title, price, pool.slice(0, 40));
@@ -253,8 +254,13 @@ async function verify(dealId: string) {
     ...matches.filter((m) => m.url !== d.url).map((m) => ({ store: storeName(m.store), price: m.price, url: m.url, here: false })),
   ].sort((a, b) => a.price - b.price).slice(0, 8);
   const others = offers.filter((o) => !o.here);
+  // everything else Google Egypt found at a believable price (maybe a close model) — shown separately, cheapest first
+  const webList = pool.filter((p) => !matches.includes(p as any) && p.url !== d.url && p.price > price * 0.4 && p.price < price * 2.5 &&
+      similarity(p.title, d.title) >= 0.35)
+    .sort((a, b) => a.price - b.price).slice(0, 8)
+    .map((p) => ({ store: storeName(p.store), title: String(p.title).slice(0, 90), price: p.price, url: p.url }));
   const saving = !cheaper && others.length ? Math.max(0, Math.round(Math.max(...others.map((o) => o.price)) - price)) : 0;
-  const result = { verdict, code, score, explanation: g?.text ?? fallback, ai: !!g, model: g?.model ?? null, facts, offers, saving,
+  const result = { verdict, code, score, explanation: g?.text ?? fallback, ai: !!g, model: g?.model ?? null, facts, offers, saving, web: webList,
     history: hist.slice(-60).map((h) => ({ at: h.checked_at, price: Number(h.current_price) })),
     cheaper: cheaper ? { id: cheaper.id, store: cheaper.store_id, title: cheaper.title, url: cheaper.url, price: Number(cheaper.current_price), image_url: cheaper.image_url } : null };
   await rest("POST", "deal_verdicts", [{ deal_id: dealId, price, result }], "return=minimal,resolution=merge-duplicates").catch(() => {});

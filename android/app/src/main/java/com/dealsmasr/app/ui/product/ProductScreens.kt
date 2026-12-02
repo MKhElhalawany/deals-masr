@@ -316,6 +316,27 @@ fun VerifyDeal(id: String) {
                 if (r.cheaper == null && r.saving >= 1) Text("✅ صفقة ناجحة — بتوفّر لحد ${Money.egp(r.saving)} عن باقي المواقع",
                     color = com.dealsmasr.app.ui.theme.Success, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleSmall)
             }
+            // everything else Google Egypt found (any site), cheapest first — tap to open
+            if (r.web.isNotEmpty()) {
+                val here = r.offers.firstOrNull { it.here }?.price
+                Text("🔎 أسعار تانية على جوجل مصر", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                r.web.forEach { o ->
+                    androidx.compose.material3.Surface(onClick = { if (o.url.isNotBlank()) openUrl(ctx, o.url) }, shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(o.store, modifier = Modifier.weight(1f), maxLines = 2, style = MaterialTheme.typography.bodySmall)
+                            Text(Money.egp(o.price), fontWeight = FontWeight.Bold,
+                                color = if (here != null && o.price < here) com.dealsmasr.app.ui.theme.Success else Color.Unspecified)
+                        }
+                    }
+                }
+                if (here != null) {
+                    val cheapest = r.web.minOf { it.price }
+                    Text(if (cheapest < here) "💡 فيه سعر أرخص على النت (${Money.egp(cheapest)}) — اتأكد إنه نفس الموديل" else "✅ ده أرخص من كل اللي لقيناه على جوجل مصر",
+                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold,
+                        color = if (cheapest < here) Color(0xFFD97706) else com.dealsmasr.app.ui.theme.Success)
+                }
+            }
             r.cheaper?.let { ch ->
                 Button(onClick = { openUrl(ctx, ch.url) }, modifier = Modifier.fillMaxWidth()) {
                     Text("لقينا أرخص على ${r.cheaperStore}: ${Money.egp(ch.currentPrice)} — اشتري من هنا ←")
