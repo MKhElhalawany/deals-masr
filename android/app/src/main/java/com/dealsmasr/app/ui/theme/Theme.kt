@@ -7,87 +7,126 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.dealsmasr.app.R
 import com.dealsmasr.app.data.ThemeMode
 
-// Visual identity "عروض مصر" (v2, premium): midnight blue + champagne gold on warm ivory; midnight-black dark mode.
-val Brand = Color(0xFF4338CA)        // electric indigo (matches the "flash %" logo)
-val BrandDark = Color(0xFF1E1B4B)
-val Gold = Color(0xFFC8A45D)         // champagne
-val GoldLight = Color(0xFFE8CF8F)
-val Coral = Color(0xFFE4572E)        // discount seal
-val Ink = Color(0xFF17202E)
+/*
+ * Visual identity v3 — «نيل نوار» (Nile Noir)
+ * Night ink background, Nile gold for money and highlights, royal violet as the brand colour, coral for discounts.
+ * One Arabic typeface everywhere: Cairo (SIL Open Font License, assets/licenses/Cairo-OFL.txt).
+ */
+val Brand = Color(0xFF6D5BFF)        // royal violet
+val BrandDark = Color(0xFF1B1446)
+val Gold = Color(0xFFE9B949)         // Nile gold
+val GoldLight = Color(0xFFF6D77F)
+val Coral = Color(0xFFFF5A5F)        // discount
+val Ink = Color(0xFF14121F)
+val Night = Color(0xFF09080F)
 val SheinBlack = Color(0xFF111111)
-val Success = Color(0xFF1B8A4B)
+val Success = Color(0xFF22C27A)
+
+/** Signature gradients. */
+object Aurora {
+    val brand = Brush.linearGradient(listOf(Color(0xFF7B61FF), Color(0xFF4F46E5), Color(0xFF2B1B7A)))
+    val gold = Brush.linearGradient(listOf(Color(0xFFF6D77F), Color(0xFFE9B949), Color(0xFFC98B1E)))
+    val deal = Brush.linearGradient(listOf(Color(0xFFFF7A59), Color(0xFFFF3D6E)))
+    val hot = Brush.linearGradient(listOf(Color(0xFFFF3D6E), Color(0xFFB5179E)))
+}
 
 /** Badge colour per tier key: ميجا = gold, سوبر = magenta, ساخن = coral, خصم = green. */
 fun tierColor(key: String?): Color = when (key) {
-    "mega" -> Color(0xFFB8860B)
-    "super" -> Color(0xFFB0185E)
+    "mega" -> Color(0xFFD49A1E)
+    "super" -> Color(0xFFC2185B)
     "hot" -> Coral
-    "deal" -> Color(0xFF2E7D32)
-    else -> Color(0xFF546E7A)
+    "deal" -> Color(0xFF1E9E63)
+    else -> Color(0xFF5F6B85)
 }
 
+val Cairo = FontFamily(
+    Font(R.font.cairo, FontWeight.Normal),
+    Font(R.font.cairo, FontWeight.Medium),
+    Font(R.font.cairo, FontWeight.SemiBold),
+    Font(R.font.cairo, FontWeight.Bold),
+    Font(R.font.cairo, FontWeight.ExtraBold),
+    Font(R.font.cairo, FontWeight.Black),
+)
+
 private val LightColors = lightColorScheme(
-    primary = Brand,
+    primary = Color(0xFF5B48F2),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0E7FF),
+    primaryContainer = Color(0xFFE9E5FF),
     onPrimaryContainer = BrandDark,
-    secondary = Gold,
+    secondary = Color(0xFFB7801A),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFF4EAD3),
-    onSecondaryContainer = Color(0xFF3B2B00),
+    secondaryContainer = Color(0xFFFFF1CF),
+    onSecondaryContainer = Color(0xFF3B2A00),
     tertiary = Coral,
-    background = Color(0xFFF7F7FB),
+    background = Color(0xFFF7F6FC),
     onBackground = Ink,
     surface = Color.White,
     onSurface = Ink,
-    surfaceVariant = Color(0xFFEEEFF6),
-    onSurfaceVariant = Color(0xFF5C5547),
-    outline = Color(0xFFD9DBE8),
-    error = Color(0xFFB3261E),
+    surfaceVariant = Color(0xFFF0EEF8),
+    onSurfaceVariant = Color(0xFF615C74),
+    outline = Color(0xFFDEDAEE),
+    error = Color(0xFFC62828),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = GoldLight,
-    onPrimary = Color(0xFF2A1E00),
-    primaryContainer = Color(0xFF3A3018),
-    onPrimaryContainer = Color(0xFFF6EAC8),
-    secondary = Color(0xFFA5B4FC),
+    primary = Gold,
+    onPrimary = Color(0xFF2A1C00),
+    primaryContainer = Color(0xFF3A2C0C),
+    onPrimaryContainer = Color(0xFFFCEBC2),
+    secondary = Color(0xFFA89CFF),
     onSecondary = BrandDark,
-    secondaryContainer = Color(0xFF1A2650),
-    onSecondaryContainer = Color(0xFFDCE4F7),
-    tertiary = Color(0xFFFF8A65),
-    background = Color(0xFF0B0B1A),
-    onBackground = Color(0xFFEEF1F7),
-    surface = Color(0xFF14142B),
-    onSurface = Color(0xFFEEF1F7),
-    surfaceVariant = Color(0xFF1E1E3F),
-    onSurfaceVariant = Color(0xFFB5BED2),
-    outline = Color(0xFF2E3E63),
+    secondaryContainer = Color(0xFF241D55),
+    onSecondaryContainer = Color(0xFFE4E0FF),
+    tertiary = Color(0xFFFF8A80),
+    background = Night,
+    onBackground = Color(0xFFF1EFF8),
+    surface = Color(0xFF13121C),
+    onSurface = Color(0xFFF1EFF8),
+    surfaceVariant = Color(0xFF1D1B2B),
+    onSurfaceVariant = Color(0xFFB4AFC8),
+    surfaceContainer = Color(0xFF16151F),
+    surfaceContainerHigh = Color(0xFF1D1B2B),
+    surfaceContainerLow = Color(0xFF110F18),
+    outline = Color(0xFF2E2B44),
+    outlineVariant = Color(0xFF242236),
 )
 
+private fun TextStyle.cairo(weight: FontWeight? = null, size: Int? = null) =
+    copy(fontFamily = Cairo, fontWeight = weight ?: fontWeight, fontSize = size?.sp ?: fontSize, letterSpacing = 0.sp)
+
 private val AppTypography = Typography().let { t ->
-    t.copy(
-        titleLarge = t.titleLarge.copy(fontWeight = FontWeight.Bold),
-        titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        headlineSmall = t.headlineSmall.copy(fontWeight = FontWeight.Bold),
-        labelSmall = t.labelSmall.copy(fontSize = 11.sp),
-        headlineMedium = t.headlineMedium.copy(fontWeight = FontWeight.Black),
-        titleSmall = t.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+    Typography(
+        displayLarge = t.displayLarge.cairo(FontWeight.Black), displayMedium = t.displayMedium.cairo(FontWeight.Black),
+        displaySmall = t.displaySmall.cairo(FontWeight.Black),
+        headlineLarge = t.headlineLarge.cairo(FontWeight.Black), headlineMedium = t.headlineMedium.cairo(FontWeight.Black),
+        headlineSmall = t.headlineSmall.cairo(FontWeight.ExtraBold),
+        titleLarge = t.titleLarge.cairo(FontWeight.ExtraBold), titleMedium = t.titleMedium.cairo(FontWeight.Bold),
+        titleSmall = t.titleSmall.cairo(FontWeight.Bold),
+        bodyLarge = t.bodyLarge.cairo(), bodyMedium = t.bodyMedium.cairo(), bodySmall = t.bodySmall.cairo(),
+        labelLarge = t.labelLarge.cairo(FontWeight.SemiBold), labelMedium = t.labelMedium.cairo(FontWeight.SemiBold),
+        labelSmall = t.labelSmall.cairo(FontWeight.Medium, 11),
     )
 }
 
 private val AppShapes = androidx.compose.material3.Shapes(
-    small = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
-    medium = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-    large = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+    small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(26.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(32.dp),
 )
 
 @Composable

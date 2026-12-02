@@ -98,7 +98,10 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(settings?.language) {
                 if (settings?.language == "en") runCatching { com.dealsmasr.app.ui.i18n.MlTranslate.warmUp() }
             }
+            // opening animation once per cold start (not on rotation / returning from another app)
+            var intro by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(savedInstanceState == null) }
             DealsTheme(settings?.theme ?: ThemeMode.SYSTEM, settings?.language ?: "ar") {
+              androidx.compose.foundation.layout.Box {
                 when (authState) {
                     AuthState.Loading -> SplashScreen()
                     AuthState.NotConfigured, AuthState.SignedOut -> AuthScreen(notConfigured = authState == AuthState.NotConfigured)
@@ -109,6 +112,8 @@ class MainActivity : ComponentActivity() {
                         onSharedConsumed = { sharedText = null },
                     )
                 }
+                if (intro) com.dealsmasr.app.ui.theme.AppSplash { intro = false }
+              }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.dealsmasr.app.ui
 
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.material.icons.Icons
@@ -116,14 +117,18 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
     Scaffold(
         bottomBar = {
             if (current in TABS.map { it.route }) {
-                NavigationBar {
+                NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
                     TABS.forEach { t ->
                         val selected = current == t.route
                         NavigationBarItem(
                             selected = selected,
                             onClick = { if (!selected) nav.switchTab(t.route) },
                             icon = { Icon(if (selected) t.selectedIcon else t.icon, null) },
-                            label = { Text(t.label) },
+                            label = { Text(t.label, fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else null) },
+                            colors = androidx.compose.material3.NavigationBarItemDefaults.colors(
+                                selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                                selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                                indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                         )
                     }
                 }
@@ -131,7 +136,14 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
         },
     ) { pad ->
         // screens inside must not add the status / nav bar space again (headers were double height)
-        NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad).consumeWindowInsets(pad)) {
+        NavHost(nav, startDestination = "home", modifier = Modifier.padding(pad).consumeWindowInsets(pad),
+            // soft, quick screen changes (fade + a touch of depth)
+            enterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(240)) +
+                androidx.compose.animation.scaleIn(androidx.compose.animation.core.tween(240), initialScale = 0.97f) },
+            exitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) },
+            popEnterTransition = { androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) },
+            popExitTransition = { androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)) +
+                androidx.compose.animation.scaleOut(androidx.compose.animation.core.tween(200), targetScale = 0.97f) }) {
             composable("home") {
                 HomeScreen(
                     onSearch = { nav.switchTab("search") },

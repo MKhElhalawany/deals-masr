@@ -1,5 +1,11 @@
 package com.dealsmasr.app.ui.components
 
+import kotlinx.coroutines.launch
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import com.dealsmasr.app.ui.theme.pressScale
+import com.dealsmasr.app.ui.theme.appearIn
+import com.dealsmasr.app.ui.theme.shine
 import androidx.compose.runtime.remember
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -88,13 +94,19 @@ fun NetImage(url: String?, modifier: Modifier = Modifier, contentScale: ContentS
 
 @Composable
 fun DiscountBadge(pct: Double, tier: String?, modifier: Modifier = Modifier, large: Boolean = false, atLeast: Boolean = false) {
-    Surface(color = tierColor(tier), shape = RoundedCornerShape(50), shadowElevation = 2.dp, modifier = modifier) {
+    // gradient seal; big discounts (50%+) get a soft moving shine
+    val brush = when {
+        pct >= 50 -> com.dealsmasr.app.ui.theme.Aurora.hot
+        pct >= 30 -> com.dealsmasr.app.ui.theme.Aurora.deal
+        else -> androidx.compose.ui.graphics.SolidColor(tierColor(tier))
+    }
+    Box(modifier.clip(RoundedCornerShape(50)).background(brush).then(if (pct >= 50) Modifier.shine(2600, 0.35f) else Modifier)) {
         Text(
-            text = "-${pct.toInt()}%" + (if (atLeast) "+" else "") + if (tier == "hot" || tier == "super" || tier == "mega") " 🔥" else "",
+            text = "-${pct.toInt()}%" + (if (atLeast) "+" else "") + if (pct >= 50) " 🔥" else "",
             color = Color.White,
             style = if (large) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
         )
     }
 }
@@ -102,8 +114,8 @@ fun DiscountBadge(pct: Double, tier: String?, modifier: Modifier = Modifier, lar
 @Composable
 fun PriceBlock(current: Double, original: Double, savings: Double, compact: Boolean = false, minPct: Double? = null) {
     Column {
-        Text(Money.egp(current), style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Text(Money.egp(current), style = if (compact) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Black)
         if (original <= current) {   // store shows a discount but no crossed-out price (Amazon)
             Text("خصم ${(minPct ?: 10.0).toInt()}% أو أكتر", style = MaterialTheme.typography.labelSmall,
                 color = com.dealsmasr.app.ui.theme.Success, fontWeight = FontWeight.SemiBold)
@@ -127,38 +139,55 @@ fun ProductCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // modern card: product on a clean white tile, capsule badges, bold price
+    // «نيل نوار» card: product on a clean white tile, gradient hairline, sinks under the finger, fades in
+    val press = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val fresh = deal.dealSince > 0 && System.currentTimeMillis() / 1000 - deal.dealSince < 24 * 3600
+    val heart = remember { androidx.compose.animation.core.Animatable(1f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
     Card(
-        modifier = modifier.clickable(onClick = onClick),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = modifier.appearIn().pressScale(press)
+            .clickable(interactionSource = press, indication = androidx.compose.material3.ripple(), onClick = onClick),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = cs.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Brush.linearGradient(listOf(cs.outline.copy(alpha = 0.9f),
+            cs.primary.copy(alpha = 0.25f), cs.outline.copy(alpha = 0.4f)))),
     ) {
         Box(Modifier.padding(6.dp)) {
-            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(18.dp)).background(Color.White)) {
-                NetImage(deal.imageUrl, Modifier.fillMaxSize().padding(8.dp), contentScale = ContentScale.Fit)
+            Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(19.dp)).background(Color.White)) {
+                NetImage(deal.imageUrl, Modifier.fillMaxSize().padding(10.dp), contentScale = ContentScale.Fit)
             }
-            DiscountBadge(deal.discountPct, deal.tier, Modifier.align(Alignment.TopStart).padding(6.dp), atLeast = !deal.hasOriginal)
-            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.06f))
-                .clickable(onClick = onFavorite), contentAlignment = Alignment.Center) {
+            Column(Modifier.align(Alignment.TopStart).padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DiscountBadge(deal.discountPct, deal.tier, atLeast = !deal.hasOriginal)
+                if (fresh) Box(Modifier.clip(RoundedCornerShape(50)).background(com.dealsmasr.app.ui.theme.Aurora.brand)) {
+                    Text("🆕 جديد", color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp))
+                }
+            }
+            Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).graphicsLayer { scaleX = heart.value; scaleY = heart.value }
+                .clip(CircleShape).background(Color.White.copy(alpha = 0.92f))
+                .clickable {
+                    onFavorite()
+                    scope.launch { heart.snapTo(0.7f); heart.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.35f, stiffness = 400f)) }
+                }, contentAlignment = Alignment.Center) {
                 Icon(if (isFavorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, contentDescription = "مفضلة",
-                    tint = if (isFavorite) Color(0xFFE0245E) else Color(0xFF3A3A3A), modifier = Modifier.size(18.dp))
+                    tint = if (isFavorite) Color(0xFFFF3D6E) else Color(0xFF3A3A48), modifier = Modifier.size(18.dp))
             }
         }
-        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp, top = 0.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(6.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondary))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(com.dealsmasr.app.ui.theme.Aurora.gold))
                 Spacer(Modifier.width(5.dp))
-                Text(deal.marketplaceName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(deal.marketplaceName, style = MaterialTheme.typography.labelSmall, color = cs.onSurfaceVariant, maxLines = 1)
                 deal.rating?.let {
                     Spacer(Modifier.weight(1f))
-                    Icon(Icons.Filled.Star, null, tint = Color(0xFFF5A623), modifier = Modifier.size(13.dp))
+                    Icon(Icons.Filled.Star, null, tint = Color(0xFFFFC23D), modifier = Modifier.size(13.dp))
                     Text(" ${"%.1f".format(it)}", style = MaterialTheme.typography.labelSmall)
                 }
             }
             Text(deal.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.height(40.dp))
+                modifier = Modifier.height(42.dp))
             PriceBlock(deal.currentPrice, deal.originalPrice, deal.savings, compact = true, minPct = deal.discountPct)
         }
     }

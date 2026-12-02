@@ -1,5 +1,8 @@
 package com.dealsmasr.app.ui.home
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.border
+import com.dealsmasr.app.ui.theme.shine
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -171,7 +174,21 @@ fun HomeScreen(
     ) { pad ->
         PullToRefreshBox(isRefreshing = s.loading, onRefresh = { vm.refresh() }, modifier = Modifier.padding(pad).fillMaxSize()) {
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                item { SearchEntry(onSearch) }
+                item(key = "hero") {
+                    // signature header: drifting violet / gold light behind a greeting and the search
+                    Box {
+                        com.dealsmasr.app.ui.theme.AuroraBackground(Modifier.matchParentSize())
+                        Column(Modifier.padding(top = 6.dp)) {
+                            val hour = remember { java.time.LocalTime.now().hour }
+                            Text(if (hour < 12) "صباح العروض ☀️" else if (hour < 18) "عروض العصرية 🔥" else "مساء الخصومات 🌙",
+                                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black,
+                                modifier = Modifier.padding(horizontal = 18.dp))
+                            Text("بنجمعلك أكبر الخصومات الحقيقية في مصر لحظة بلحظة", style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 18.dp))
+                            SearchEntry(onSearch)
+                        }
+                    }
+                }
                 when {
                     s.deals.isEmpty() && s.error != null -> item { ErrorState(s.error!!, { vm.refresh() }) }
                     s.deals.isEmpty() && !s.loaded -> item {
@@ -194,7 +211,9 @@ fun HomeScreen(
                                 items(com.dealsmasr.app.ui.browse.CATEGORY_MENU.size) { i ->
                                     val main = com.dealsmasr.app.ui.browse.CATEGORY_MENU[i].first
                                     Column(Modifier.width(74.dp).clickable { onCategory(main) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Box(Modifier.size(52.dp).background(com.dealsmasr.app.ui.browse.CATEGORY_COLORS[main] ?: Color.Gray, CircleShape),
+                                        val cc = com.dealsmasr.app.ui.browse.CATEGORY_COLORS[main] ?: Color.Gray
+                                        Box(Modifier.size(56.dp).background(Brush.linearGradient(listOf(cc, cc.copy(alpha = 0.6f))), CircleShape)
+                                            .border(2.dp, cc.copy(alpha = 0.35f), CircleShape).padding(2.dp),
                                             contentAlignment = Alignment.Center) {
                                             Icon(com.dealsmasr.app.ui.browse.CATEGORY_ICONS[main] ?: Icons.Outlined.LocalOffer, null, tint = Color.White)
                                         }
@@ -279,8 +298,8 @@ private fun CrazyGrid(onOpen: (Int) -> Unit) {
         tiles.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEach { (t, f) ->
-                    Box(Modifier.weight(1f).height(86.dp).background(Brush.horizontalGradient(t.third), RoundedCornerShape(16.dp))
-                        .clickable { onOpen(f) }.padding(12.dp)) {
+                    Box(Modifier.weight(1f).height(86.dp).clip(RoundedCornerShape(18.dp)).background(Brush.horizontalGradient(t.third))
+                        .clickable { onOpen(f) }.shine(4200 + f * 500, 0.16f).padding(12.dp)) {
                         Column {
                             Text(t.first, style = MaterialTheme.typography.titleMedium, color = Color.White, maxLines = 1)
                             Text(t.second, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.9f), maxLines = 2)
@@ -299,6 +318,7 @@ private fun TierBanner(tier: DealTier, count: Int, onClick: () -> Unit) {
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
             .background(Brush.horizontalGradient(listOf(c, c.copy(alpha = 0.75f))), RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
+            .shine(3600, 0.18f)
             .padding(16.dp),
     ) {
         Column {
