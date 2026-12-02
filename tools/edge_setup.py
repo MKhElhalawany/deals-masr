@@ -207,8 +207,10 @@ create trigger call_scan after insert or update of status on public.orders for e
     S.sql(ref, "select cron.schedule('compact-price-history', '17 1 * * *', $c$select public.compact_price_history(90)$c$)")
     for kind in ("restaurant", "fast_food", "cafe"):   # old per-kind jobs (replaced by tiles)
         S.sql(ref, f"select cron.unschedule('osm-{kind}') from cron.job where jobname = 'osm-{kind}'")
-    for i in range(11):   # restaurants directory (OpenStreetMap), weekly, Friday night, one tile every 4 minutes
-        S.sql(ref, f"select cron.schedule('osm-{i}', '{(i * 4) % 60} {2 + (i * 4) // 60} * * 5', $c$select app_private.call_scan('{{\"job\":\"osm\",\"tile\":{i}}}'::jsonb)$c$)")
+    for i in range(30):   # restaurants directory (OpenStreetMap), weekly, Friday night, one tile every 3 minutes
+        S.sql(ref, f"select cron.unschedule('osm-{i}') from cron.job where jobname = 'osm-{i}'")
+    for i in range(26):
+        S.sql(ref, f"select cron.schedule('osm-{i}', '{(i * 3) % 60} {2 + (i * 3) // 60} * * 5', $c$select app_private.call_scan('{{\"job\":\"osm\",\"tile\":{i}}}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear
@@ -315,8 +317,8 @@ create trigger call_scan after insert or update of status on public.orders for e
     try:   # first fill of the restaurants directory (later the weekly cron keeps it fresh)
         cnt = (S.sql(ref, "select count(*)::int as n, count(distinct chain)::int as c from public.restaurants") or [{}])[0]
         print(f"restaurants: {cnt.get('n')} places, {cnt.get('c')} chains")
-        if (cnt.get("n") or 0) < 500:
-            for i in range(11):
+        if (cnt.get("n") or 0) < 6000:
+            for i in range(26):
                 r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "osm", "tile": i}, timeout=160)
                 print(f"osm tile {i}: HTTP {r.status_code} {r.text[:300]}")
             top = S.sql(ref, "select grp, count(*)::int as n from public.restaurants group by 1 order by 2 desc") or []

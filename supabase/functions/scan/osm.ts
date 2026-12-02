@@ -54,22 +54,34 @@ export function chainOf(tags: Record<string, string>): { chain: string; chainNam
 }
 
 /** Egypt in tiles (south, west, north, east) — small enough for a quick Overpass answer each */
+const split = (t: [number, number, number, number], rows: number, cols: number): [number, number, number, number][] => {
+  const out: [number, number, number, number][] = [];
+  const dl = (t[2] - t[0]) / rows, dw = (t[3] - t[1]) / cols;
+  for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++)
+    out.push([+(t[0] + i * dl).toFixed(3), +(t[1] + j * dw).toFixed(3), +(t[0] + (i + 1) * dl).toFixed(3), +(t[1] + (j + 1) * dw).toFixed(3)]);
+  return out;
+};
+/** Egypt in tiles (south, west, north, east) — dense cities in small tiles so every Overpass answer is quick */
 export const TILES: [number, number, number, number][] = [
-  [29.7, 31.0, 30.3, 31.6], [29.7, 31.6, 30.3, 32.5], [30.3, 30.6, 30.75, 31.6], [30.3, 31.6, 31.4, 32.6],   // Cairo/Giza · Suez · Qalyubia · Canal
-  [30.75, 30.8, 31.6, 31.6], [30.6, 29.3, 31.4, 30.8], [30.75, 31.6, 31.7, 32.0],                       // Delta · Alexandria/Beheira · Damietta/Dakahlia
-  [24.0, 30.5, 29.7, 34.0], [27.0, 32.6, 31.4, 35.0], [29.0, 24.7, 31.7, 29.3],                          // Upper Egypt · Red Sea/Sinai · North coast
-  [29.7, 29.0, 30.3, 31.0],                                                                             // Fayoum / 6th October west
+  ...split([29.7, 31.0, 30.3, 31.6], 3, 3),            // Cairo / Giza (9)
+  [29.7, 31.6, 30.3, 32.5], [30.3, 30.6, 30.75, 31.6],  // Suez road · Qalyubia
+  ...split([30.3, 31.6, 31.4, 32.6], 2, 1),            // Ismailia / Port Said
+  [30.75, 30.8, 31.6, 31.6],                           // Delta
+  ...split([30.6, 29.3, 31.4, 30.8], 2, 2),            // Alexandria / Beheira (4)
+  ...split([30.75, 31.6, 31.7, 32.0], 2, 1),           // Damietta / Dakahlia
+  ...split([24.0, 30.5, 29.7, 34.0], 3, 1),            // Upper Egypt
+  [27.0, 32.6, 31.4, 35.0], [29.0, 24.7, 31.7, 29.3], [29.7, 29.0, 30.3, 31.0],   // Red Sea/Sinai · North coast · Fayoum/west
 ];
 
 export async function runOsm(rest: Rest, tile: number): Promise<Record<string, unknown>> {
   const t0 = TILES[tile];
   if (!t0) return { error: "tile" };
-  const q = `[out:json][timeout:90];nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](${t0.join(",")});out center tags;`;
+  const q = `[out:json][timeout:40];nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](${t0.join(",")});out center tags;`;
   let data: any = null;
   const tried: string[] = [];
   for (const host of ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]) {
-    const r = await fetch(host, { method: "POST", signal: AbortSignal.timeout(100_000),
-      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Lo2ta-deals-app/1.0 (restaurants directory; weekly)", Accept: "application/json" },
+    const r = await fetch(host, { method: "POST", signal: AbortSignal.timeout(45_000),
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Lo2ta-deals-app/1.0 (restaurants directory; weekly)" },
       body: "data=" + encodeURIComponent(q) }).catch((e) => { tried.push(`${host.split("/")[2]}: ${String(e).slice(0, 60)}`); return null; });
     if (r) tried.push(`${host.split("/")[2]}: ${r.status}`);
     if (r?.ok) { data = await r.json().catch(() => null); if (data?.elements) break; }
