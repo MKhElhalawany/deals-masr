@@ -298,7 +298,7 @@ fun VerifyDeal(id: String) {
             if (all.size > 1) {
                 val here = r.offers.firstOrNull { it.here }?.price
                 val minP = all.minOf { it.price }
-                Text("💰 لقينا عروض تانية — قارن الأسعار", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("💰 نفس المنتج بالظبط (نفس الماركة والموديل والحجم) — قارن الأسعار", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 all.take(10).forEach { o ->
                     androidx.compose.material3.Surface(onClick = { if (!o.here && o.url.isNotBlank()) openUrl(ctx, o.url) }, shape = RoundedCornerShape(12.dp),
                         color = if (o.here) color.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
@@ -323,6 +323,8 @@ fun VerifyDeal(id: String) {
                     }
                 }
             }
+            else Text("🔎 دورنا في كل مواقع مصر ومالقيناش نفس المنتج بالظبط في مكان تاني — مش بنقارن بحاجة شبهه.",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             r.cheaper?.let { ch ->
                 Button(onClick = { openUrl(ctx, ch.url) }, modifier = Modifier.fillMaxWidth()) {
                     Text("لقينا أرخص على ${r.cheaperStore}: ${Money.egp(ch.currentPrice)} — اشتري من هنا ←")

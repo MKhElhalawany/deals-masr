@@ -108,6 +108,80 @@ function sameModel(codes: string[], title: string): boolean {
   return codes.some((c) => t.includes(c));
 }
 
+// ───────── exact-product identity: brand + the product's own name + size must all agree, then the photos are compared
+const GENERIC = new Set(("perfume parfum eau de toilette edp edt cologne spray mist body for women men woman man ladies girls boys kids unisex " +
+  "the and with of in new original genuine authentic set pack piece pcs pc size color colour black white red blue pink gold silver " +
+  "smart phone mobile shoes shirt tshirt dress bag cream lotion oil gel shampoo serum mask watch for-women for-men " +
+  "عطر برفان بارفان للنساء للرجال نسائي رجالي حريمي للجنسين اصلي أصلي جديد مقاس لون اسود ابيض احمر ازرق " +
+  "price egypt سعر مصر buy online offer best").split(" "));
+const norm = (t: string) => t.toLowerCase().replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/[^a-z0-9\u0600-\u06FF]+/g, " ").trim();
+/** sizes written in a title: 100ml, 50 ml, 128gb, 1.5l, 2kg … normalised */
+function sizesOf(t: string): string[] {
+  return [...new Set([...t.toLowerCase().replace(/,/g, ".").matchAll(/(\d+(?:\.\d+)?)\s*(ml|مل|l|لتر|gb|tb|kg|g|جم|كجم|w|mah|inch|بوصه|pcs|قطعه)\b/g)]
+    .map((m) => `${Number(m[1])}${({ "مل": "ml", "لتر": "l", "جم": "g", "كجم": "kg", "بوصه": "inch", "قطعه": "pcs" } as any)[m[2]] ?? m[2]}`))];
+}
+type Identity = { brand: string[]; name: string[]; sizes: string[]; codes: string[] };
+function identityOf(title: string, brand: string | null): Identity {
+  const b = norm(brand ?? "").split(" ").filter((w) => w.length >= 2 && !GENERIC.has(w));
+  const name = [...new Set(norm(title).split(" ").filter((w) => w.length >= 3 && !GENERIC.has(w) && !b.includes(w) &&
+    !/^\d+(\.\d+)?(ml|l|gb|tb|kg|g|w|mah)?$/.test(w)))].slice(0, 6);
+  return { brand: b, name, sizes: sizesOf(title), codes: modelCodes(title) };
+}
+/** true only when the other title is the SAME product: its brand, its model code, most of its own name, and the same size */
+function sameIdentity(id: Identity, other: string): boolean {
+  const t = norm(other), tc = t.replace(/\s/g, "");
+  // only judge words written in a script the other title uses (an English title can't contain the Arabic name)
+  const ar = /[\u0600-\u06FF]/.test(t), la = /[a-z]/.test(t);
+  const usable = (w: string) => (/[\u0600-\u06FF]/.test(w) ? ar : la);
+  const brand = id.brand.filter(usable), name = id.name.filter(usable);
+  if (brand.length && !brand.every((w) => t.includes(w))) return false;
+  if (id.codes.length && !id.codes.some((c) => tc.includes(c))) return false;
+  if (!brand.length && !name.length && !id.codes.length) return false;   // nothing to prove it's the same thing
+  if (name.length) {
+    const hit = name.filter((w) => t.includes(w)).length;
+    if (hit < Math.max(1, Math.ceil(name.length * (id.codes.length ? 0.34 : 0.6)))) return false;
+  }
+  const os = sizesOf(other);
+  if (id.sizes.length && os.length && !id.sizes.some((x) => os.includes(x))) return false;
+  return true;
+}
+/** price-comparison sites list "from" prices of many sellers/sizes — never the same offer */
+const AGGREGATOR = /(pricena|yaoota|ikhtiar|priceintel|pricearabia|getprice|kanbkam|tsawq|compare|pricespy|pricee)/i;
+
+const b64Of = async (url: string | null): Promise<{ mime: string; data: string } | null> => {
+  if (!url || !url.startsWith("https://")) return null;
+  const r = await fetch(url, { signal: AbortSignal.timeout(3000) }).catch(() => null);
+  if (!r?.ok) return null;
+  const mime = (r.headers.get("content-type") ?? "image/jpeg").split(";")[0];
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) return null;
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf.length < 500 || buf.length > 900_000) return null;
+  let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return { mime, data: btoa(bin) };
+};
+/** AI looks at the deal's photo and each candidate's photo: drop the ones showing a different product */
+async function samePhoto<T extends { image_url: string | null }>(img: string | null, pool: T[]): Promise<T[]> {
+  const withImg = pool.filter((p) => p.image_url).slice(0, 4);
+  if (!img || !withImg.length) return pool;
+  const [target, ...imgs] = await Promise.all([b64Of(img), ...withImg.map((p) => b64Of(p.image_url))]);
+  if (!target) return pool;
+  const turns: Turn[] = [{ role: "user", text: "TARGET product photo:", image: target }];
+  const idx: number[] = [];
+  imgs.forEach((im, i) => { if (im) { idx.push(i); turns.push({ role: "user", text: `Candidate ${idx.length - 1}:`, image: im }); } });
+  if (!idx.length) return pool;
+  turns.push({ role: "user", text: "Which candidates show the SAME product as the target (same brand, same design/label, same item)? " +
+    'Reply JSON {"same":[numbers],"different":[numbers]}.' });
+  const g = await gemini("You compare product photos for an Egyptian price-comparison app. Be strict: a different brand, " +
+    "label, bottle/packaging design or product type is DIFFERENT. Color variants of the same model count as same.", turns,
+    { json: true, maxTokens: 80, temperature: 0 });
+  if (!g) return pool;
+  try {
+    const diff = new Set<number>((JSON.parse(g.text).different ?? []).map(Number));
+    const bad = new Set(idx.filter((_, k) => diff.has(k)).map((i) => withImg[i]));
+    return pool.filter((p) => !bad.has(p));
+  } catch { return pool; }
+}
+
 async function sameProduct<T extends { title: string; price: number }>(title: string, price: number, pool: T[]): Promise<T[]> {
   if (!pool.length) return [];
   const g = await gemini("You match products. Given a target product and numbered candidates, return a JSON array of the numbers " +
@@ -184,7 +258,7 @@ async function verify(dealId: string) {
   if (!d) return { error: "العرض ده مبقاش موجود" };
   const price = Number(d.current_price);
   const cached = (await rest("GET", `deal_verdicts?select=result,created_at&deal_id=eq.${enc(dealId)}&price=eq.${price}`))[0];
-  if (cached && cached.result?.code !== "insufficient" && Array.isArray(cached.result?.offers) && Array.isArray(cached.result?.web) &&
+  if (cached && cached.result?.v === 3 && cached.result?.code !== "insufficient" && Array.isArray(cached.result?.offers) && Array.isArray(cached.result?.web) &&
       (cached.result.offers.length > 1 || cached.result.web.length > 0) && Date.now() - Date.parse(cached.created_at) < 12 * 3600_000) return cached.result;
 
   const hist: { current_price: string; original_price: string | null; checked_at: string }[] =
@@ -209,13 +283,19 @@ async function verify(dealId: string) {
     : Promise.resolve(null);
   // search by brand + name + the exact model code (so Google returns this model, not similar ones)
   const codes = modelCodes(d.title);
-  const q = [...new Set([...words(d.title).slice(0, 5), ...codes.slice(0, 2)])].join(" ");
+  const ident = identityOf(d.title, d.brand);
+  // full name: brand + the product's own name + size + model, so Google returns THIS product
+  const q = [...new Set([...ident.brand, ...ident.name.slice(0, 4), ...ident.sizes.slice(0, 1), ...codes.slice(0, 2)])].join(" ") ||
+    words(d.title).slice(0, 5).join(" ");
   const [live, web] = await Promise.all([liveOffers(words(d.title).slice(0, 6).join(" ")), webOffers(q, price)]);
   for (const o of web) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
   for (const o of live) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
-  pool = pool.filter((p) => sameModel(codes, p.title));   // a different model is never "the same product"
-  const matches = await within(sameProduct(d.title, price, pool.slice(0, 40)), 6000,
-    pool.filter((p) => (codes.length > 0 || similarity(p.title, d.title) >= 0.6) && p.price > price * 0.4 && p.price < price * 2.5));
+  // 1b) strict identity: same brand + same model + same name + same size; aggregators and listing pages out
+  pool = pool.filter((p) => !AGGREGATOR.test(p.url) && sameModel(codes, p.title) && sameIdentity(ident, p.title) &&
+    p.price > price * 0.4 && p.price < price * 2.5);
+  // 1c) the AI double-checks the titles, then compares the photos
+  let matches = await within(sameProduct(d.title, price, pool.slice(0, 30)), 6000, pool);
+  matches = await within(samePhoto(d.image_url, matches), 7000, matches);
   const cheapest = matches.length ? matches.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   const cheaper: any = cheapest && cheapest.price < price * 0.97
     ? { id: cheapest.id ?? null, store_id: cheapest.store, title: cheapest.title, url: cheapest.url, current_price: cheapest.price, image_url: cheapest.image_url } : null;
@@ -281,12 +361,10 @@ async function verify(dealId: string) {
   ].sort((a, b) => a.price - b.price).slice(0, 8);
   const others = offers.filter((o) => !o.here);
   // everything else Google Egypt found at a believable price (maybe a close model) — shown separately, cheapest first
-  const webList = pool.filter((p) => !matches.includes(p as any) && p.url !== d.url && p.price > price * 0.4 && p.price < price * 2.5 &&
-      (codes.length ? true : similarity(p.title, d.title) >= 0.5))
-    .sort((a, b) => a.price - b.price).slice(0, 8)
-    .map((p) => ({ store: storeName(p.store), title: String(p.title).slice(0, 90), price: p.price, url: p.url }));
+  // only the exact same product is ever listed — "something similar" is never shown as a comparison
+  const webList: { store: string; title: string; price: number; url: string }[] = [];
   const saving = !cheaper && others.length ? Math.max(0, Math.round(Math.max(...others.map((o) => o.price)) - price)) : 0;
-  const result = { verdict, code, score, explanation: g?.text ?? fallback, ai: !!g, model: g?.model ?? null, facts, offers, saving, web: webList,
+  const result = { v: 3, verdict, code, score, explanation: g?.text ?? fallback, ai: !!g, model: g?.model ?? null, facts, offers, saving, web: webList,
     history: hist.slice(-60).map((h) => ({ at: h.checked_at, price: Number(h.current_price) })),
     cheaper: cheaper ? { id: cheaper.id, store: cheaper.store_id, title: cheaper.title, url: cheaper.url, price: Number(cheaper.current_price), image_url: cheaper.image_url } : null };
   await rest("POST", "deal_verdicts", [{ deal_id: dealId, price, result }], "return=minimal,resolution=merge-duplicates").catch(() => {});
