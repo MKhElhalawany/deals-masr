@@ -205,7 +205,9 @@ class DealsRepository(
                        val lowest: Double?, val highest: Double?, val days: Double?, val observations: Int,
                        val cheaper: DealDto?, val cheaperStore: String?,
                        val offers: List<PriceOffer> = emptyList(), val saving: Double = 0.0, val web: List<PriceOffer> = emptyList())
-    data class PriceOffer(val store: String, val price: Double, val url: String, val here: Boolean)
+    /** inStock: true / false (sold out) / null (unknown); note: e.g. «لون/شكل تاني من نفس الموديل» */
+    data class PriceOffer(val store: String, val price: Double, val url: String, val here: Boolean,
+                          val inStock: Boolean? = null, val note: String? = null)
 
     suspend fun verify(id: String): Verdict {
         // the first check of a product can take longer than one request allows; the server keeps working and saves the
@@ -234,7 +236,7 @@ class DealsRepository(
             cheaper, cheaper?.marketplaceName,
             (o["offers"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
                 (e as? JsonObject)?.let { x -> x.num("price")?.let { pr -> PriceOffer(x.str("store").orEmpty(), pr, x.str("url").orEmpty(),
-                    (x["here"] as? JsonPrimitive)?.booleanOrNull == true) } }
+                    (x["here"] as? JsonPrimitive)?.booleanOrNull == true, (x["stock"] as? JsonPrimitive)?.booleanOrNull, x.str("note")) } }
             }, o.num("saving") ?: 0.0,
             (o["web"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
                 (e as? JsonObject)?.let { x -> x.num("price")?.let { pr ->

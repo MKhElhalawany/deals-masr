@@ -49,14 +49,15 @@ async function viaGemini(product: string, price: number): Promise<WebOffer[]> {
     const out: WebOffer[] = [];
     await Promise.all(urls.map(async (o) => {
       const p = await Promise.race([pagePrice(o.url).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3500))]);
-      if (p && p.title) out.push({ store: o.store, title: p.title.slice(0, 200), url: o.url, price: p.price, image_url: p.image });
+      if (p && p.title && p.price > 0) out.push({ store: o.store, title: p.title.slice(0, 200), url: o.url, price: p.price, image_url: p.image });
     }));
     return out;
   } catch { return []; }
 }
 
 const robotsCache = new Map<string, Robots>();
-async function pagePrice(url: string): Promise<{ price: number; title: string; image: string | null } | null> {
+/** The shop page's own product data: price, title, photo and whether it is in stock (schema.org availability). */
+export async function pagePrice(url: string): Promise<{ price: number; title: string; image: string | null; stock: boolean | null } | null> {
   const h = host(url); if (!h) return null;
   let rb = robotsCache.get(h);
   if (!rb) {
@@ -71,8 +72,11 @@ async function pagePrice(url: string): Promise<{ price: number; title: string; i
   const price = Number(html.match(/"price"\s*:\s*"?(\d+(?:\.\d+)?)"?[^{}]{0,200}"priceCurrency"\s*:\s*"EGP"/)?.[1]
     ?? html.match(/"priceCurrency"\s*:\s*"EGP"[^{}]{0,200}"price"\s*:\s*"?(\d+(?:\.\d+)?)/)?.[1]
     ?? html.match(/product:price:amount"\s+content="(\d+(?:\.\d+)?)"/)?.[1] ?? NaN);
-  if (!(price > 0)) return null;
-  return { price, title: html.match(/<title>([^<]{3,200})<\/title>/)?.[1]?.trim() ?? "", image: html.match(/og:image"\s+content="([^"]+)"/)?.[1] ?? null };
+  const av = html.match(/"availability"\s*:\s*"[^"]*?(InStock|OutOfStock|SoldOut|Discontinued|PreOrder|BackOrder|LimitedAvailability|InStoreOnly)"/i)?.[1]
+    ?? html.match(/product:availability"\s+content="([^"]+)"/i)?.[1] ?? "";
+  const stock = /^(instock|limitedavailability|in stock|instoreonly)$/i.test(av) ? true : /(outofstock|soldout|discontinued|out of stock|oos)/i.test(av) ? false : null;
+  if (!(price > 0) && stock === null) return null;
+  return { price, stock, title: html.match(/<title>([^<]{3,200})<\/title>/)?.[1]?.trim() ?? "", image: html.match(/og:image"\s+content="([^"]+)"/)?.[1] ?? null };
 }
 
 async function viaCse(product: string): Promise<WebOffer[]> {
@@ -88,7 +92,7 @@ async function viaCse(product: string): Promise<WebOffer[]> {
     let price = Number(pm.offer?.[0]?.price ?? pm.product?.[0]?.price ?? pm.metatags?.[0]?.["product:price:amount"] ?? NaN);
     if (!(price > 0)) price = egpNum(`${it.title ?? ""} ${it.snippet ?? ""}`);
     let title = String(it.title ?? ""), image = pm.cse_image?.[0]?.src ?? null;
-    if (!(price > 0)) { const p = await pagePrice(url).catch(() => null); if (p) { price = p.price; title = p.title || title; image = p.image ?? image; } }
+    if (!(price > 0)) { const p = await pagePrice(url).catch(() => null); if (p && p.price > 0) { price = p.price; title = p.title || title; image = p.image ?? image; } }
     if (price > 0) out.push({ store: host(url), title, url, price, image_url: image });
   }));
   return out;
@@ -141,7 +145,7 @@ async function viaSearch(product: string, ref = 0): Promise<WebOffer[]> {
     let price = NaN, title = h.title ?? "", image = h.image ?? null;   // a real title from the result/page, never our own
     if (egypt(h.url)) {
       const p = await Promise.race([pagePrice(h.url).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3500))]);
-      if (p) { price = p.price; title = p.title || title; image = p.image ?? image; }
+      if (p && p.price > 0) { price = p.price; title = p.title || title; image = p.image ?? image; }
     }
     if (!(price > 0)) price = h.price && h.price > 0 ? h.price : snippetPrice(`${h.title} ${h.text}`);
     // Google Shopping results for Egypt are priced in EGP; the shop's name comes with them

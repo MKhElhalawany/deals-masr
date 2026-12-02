@@ -297,23 +297,33 @@ fun VerifyDeal(id: String) {
             val all = (r.offers + r.web).distinctBy { it.url.ifBlank { it.store + it.price } }.sortedBy { it.price }
             if (all.size > 1) {
                 val here = r.offers.firstOrNull { it.here }?.price
-                val minP = all.minOf { it.price }
+                val minP = all.filter { it.inStock != false }.minOfOrNull { it.price } ?: all.minOf { it.price }
                 Text("💰 نفس المنتج بالظبط (نفس الماركة والموديل والحجم) — قارن الأسعار", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 all.take(10).forEach { o ->
                     androidx.compose.material3.Surface(onClick = { if (!o.here && o.url.isNotBlank()) openUrl(ctx, o.url) }, shape = RoundedCornerShape(12.dp),
                         color = if (o.here) color.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (o.here) "⭐ هنا (${o.store})" else o.store, modifier = Modifier.weight(1f), maxLines = 2,
-                                style = MaterialTheme.typography.bodySmall, fontWeight = if (o.here) FontWeight.Black else FontWeight.Normal)
-                            if (o.price <= minP) Text("الأرخص ", color = com.dealsmasr.app.ui.theme.Success, style = MaterialTheme.typography.labelSmall,
+                            Column(Modifier.weight(1f)) {
+                                Text(if (o.here) "⭐ هنا (${o.store})" else o.store, maxLines = 2,
+                                    style = MaterialTheme.typography.bodySmall, fontWeight = if (o.here) FontWeight.Black else FontWeight.Normal)
+                                val tags = listOfNotNull(
+                                    when (o.inStock) { false -> "❌ خلصان (Out of stock)"; true -> if (o.here) null else "✅ متاح"; else -> null },
+                                    o.note?.let { "🎨 $it" })
+                                if (tags.isNotEmpty()) Text(tags.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                                    color = if (o.inStock == false) Color(0xFFEF4444) else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            if (o.inStock != false && o.price <= minP) Text("الأرخص ", color = com.dealsmasr.app.ui.theme.Success, style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold)
                             Text(Money.egp(o.price), fontWeight = FontWeight.Bold, color = if (o.here) color else Color.Unspecified)
                         }
                     }
                 }
                 if (here != null) {
-                    val others = all.filter { !it.here }
+                    val others = all.filter { !it.here && it.inStock != false }
                     val cheapestOther = others.minOfOrNull { it.price }
+                    val soldOutCheaper = all.filter { !it.here && it.inStock == false && it.price < here * 0.99 }.minByOrNull { it.price }
+                    if (soldOutCheaper != null) Text("ℹ️ فيه سعر أرخص على ${soldOutCheaper.store} بـ ${Money.egp(soldOutCheaper.price)} بس خلصان دلوقتي",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     when {
                         cheapestOther == null -> {}
                         cheapestOther < here * 0.99 -> Text("💡 فيه أرخص بـ ${Money.egp(here - cheapestOther)} — دوس عليه وافتح اللينك",
@@ -323,6 +333,8 @@ fun VerifyDeal(id: String) {
                     }
                 }
             }
+            if (all.size > 1) Text("بنراجع السعر والمخزون من صفحة كل متجر وقت ما بتدوس · في الهدوم والجزم السعر ممكن يختلف حسب المقاس واللون",
+                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else Text("🔎 دورنا في كل مواقع مصر ومالقيناش نفس المنتج بالظبط في مكان تاني — مش بنقارن بحاجة شبهه.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             r.cheaper?.let { ch ->
