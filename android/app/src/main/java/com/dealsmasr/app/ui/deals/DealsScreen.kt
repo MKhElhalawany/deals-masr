@@ -1,5 +1,10 @@
 package com.dealsmasr.app.ui.deals
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.foundation.layout.Arrangement
@@ -100,9 +105,13 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
             },
         )
     }) { pad ->
-        Column(Modifier.padding(pad).nestedScroll(hide.connection)) {
-          androidx.compose.animation.AnimatedVisibility(hide.visible) {
-          Column {
+        var headerH by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerH.toDp() }
+        Box(Modifier.padding(pad).nestedScroll(hide.connection)) {
+          // header slides up over the list (only moved, never re-measured — smooth); the stores row stays visible
+          Column(Modifier.fillMaxWidth().zIndex(1f).onSizeChanged { headerH = it.height }
+              .graphicsLayer { translationY = hide.offset }.background(MaterialTheme.colorScheme.background)) {
+          Column(Modifier.onSizeChanged { hide.range = it.height.toFloat() }) {
             val idx = tabs.indexOf(tier).coerceAtLeast(0)
             ScrollableTabRow(selectedTabIndex = idx, edgePadding = 12.dp) {
                 tabs.forEach { key ->
@@ -124,6 +133,7 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                     }
                 }
             }
+          }
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     androidx.compose.material3.AssistChip(onClick = onCrazy, label = { Text("🔥 عروض مطرقعة", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold) },
@@ -137,16 +147,15 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                 }
             }
           }
-          }
             PullToRefreshBox(isRefreshing = s.loading, onRefresh = { vm.refresh() }, modifier = Modifier.fillMaxSize()) {
                 when {
-                    s.deals.isEmpty() && s.error != null -> ErrorState(s.error!!, { vm.refresh() })
-                    s.deals.isEmpty() && !s.loaded -> SkeletonGrid()
-                    shown.isEmpty() -> MessageState(Icons.Outlined.LocalOffer, "لا توجد عروض في هذا القسم الآن",
-                        "جرّب قسم أو متجر تاني")
+                    s.deals.isEmpty() && s.error != null -> Box(Modifier.padding(top = headerDp)) { ErrorState(s.error!!, { vm.refresh() }) }
+                    s.deals.isEmpty() && !s.loaded -> Box(Modifier.padding(top = headerDp)) { SkeletonGrid() }
+                    shown.isEmpty() -> Box(Modifier.padding(top = headerDp)) { MessageState(Icons.Outlined.LocalOffer, "لا توجد عروض في هذا القسم الآن",
+                        "جرّب قسم أو متجر تاني") }
                     else -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(160.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = headerDp + 4.dp, bottom = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

@@ -302,11 +302,15 @@ fun SearchPill(value: String, onValueChange: (String) -> Unit, placeholder: Stri
  * customer scrolls up. Attach [connection] with Modifier.nestedScroll on the screen and show the rows when [visible].
  */
 class HideOnScroll {
-    var visible by androidx.compose.runtime.mutableStateOf(true)
+    /** How far the header has slid up (0 … -range px) and how much of it may hide (the part above the always-visible row). */
+    var offset by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var range by androidx.compose.runtime.mutableFloatStateOf(0f)
+    val visible get() = offset > -range / 2
+    // pure translation: nothing is re-measured while scrolling (the old show / hide re-laid out the screen → lag)
     val connection = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
         override fun onPreScroll(available: androidx.compose.ui.geometry.Offset,
                                  source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-            if (available.y < -6f) visible = false else if (available.y > 6f) visible = true
+            offset = (offset + available.y).coerceIn(-range, 0f)
             return androidx.compose.ui.geometry.Offset.Zero
         }
     }

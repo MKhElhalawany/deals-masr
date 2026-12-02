@@ -295,7 +295,9 @@ class DealsRepository(
             .map { g -> g.map(::clean).filter { it.length >= 2 } }.filter { it.isNotEmpty() }
         if (gs.isNotEmpty()) f += "and=(" + gs.joinToString(",") { g -> "or(" + g.joinToString(",") { "title.ilike.${enc("\"*$it*\"")}" } + ")" } + ")"
         if (stores.isNotEmpty()) f += "store_id=in.(${stores.joinToString(",")})"
-        if (anyOf.isNotEmpty()) f += "or=(" + anyOf.joinToString(",") { "title.ilike.${enc("*" + it.replace(Regex("[(),*]"), "") + "*")}" } + ")"
+        val (exclude, include) = anyOf.partition { it.startsWith("-") }
+        if (include.isNotEmpty()) f += "or=(" + include.joinToString(",") { "title.ilike.${enc("*" + it.replace(Regex("[(),*]"), "") + "*")}" } + ")"
+        exclude.forEach { f += "title=not.ilike.${enc("*" + it.drop(1).replace(Regex("[(),*]"), "") + "*")}" }
         if (minPct > 0) f += "deal_pct=gte.$minPct"
         val order = when (sort) { "price_asc" -> "current_price.asc"; "price_desc" -> "current_price.desc"; "newest" -> "deal_since.desc"; else -> "deal_pct.desc.nullslast" }
         return rows(supabase.select("deals", "select=$cols&active=eq.true&${f.joinToString("&")}&order=$order&limit=60&offset=${page * 60}"))

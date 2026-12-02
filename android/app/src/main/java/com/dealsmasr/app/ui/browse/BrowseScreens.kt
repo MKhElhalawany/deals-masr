@@ -1,5 +1,8 @@
 package com.dealsmasr.app.ui.browse
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.foundation.layout.Box
@@ -216,7 +219,7 @@ internal val SUB_EMOJI: Map<String, String> = mapOf(
 val TYPE_FILTERS: Map<String, List<Pair<String, List<String>>>> = mapOf(
     "ملابس/رجالي" to listOf(
         "👕 تيشيرتات" to listOf("t-shirt", "tshirt", "tee", "polo", "تيشيرت", "تي شيرت", "بولو"),
-        "👔 قمصان" to listOf("shirt", "قميص", "قمصان"),
+        "👔 قمصان" to listOf("shirt", "قميص", "قمصان", "-t-shirt", "-tshirt", "-t shirt", "-sweatshirt", "-تيشيرت", "-تي شيرت", "-polo"),   // "-word" = must NOT contain it
         "👖 بناطيل وجينز" to listOf("pants", "trousers", "jeans", "chino", "jogger", "بنطلون", "بنطال", "جينز"),
         "🧥 جواكت وبلوفرات" to listOf("jacket", "coat", "sweater", "pullover", "hoodie", "sweatshirt", "cardigan", "جاكيت", "جاكت", "بلوفر", "هودي", "سويت"),
         "🤵 بدل وبليزر" to listOf("suit", "blazer", "بدلة", "بليزر"),
@@ -405,9 +408,32 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
             }
         })
     }) { pad ->
-        Column(Modifier.padding(pad).nestedScroll(hide.connection)) {
-          androidx.compose.animation.AnimatedVisibility(hide.visible) {
-          Column {
+        var headerH by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val headerDp = with(androidx.compose.ui.platform.LocalDensity.current) { headerH.toDp() }
+        Box(Modifier.padding(pad).fillMaxSize().nestedScroll(hide.connection)) {
+            Box(Modifier.fillMaxSize()) {
+                    when {
+                        items.isEmpty() && loading -> Box(Modifier.padding(top = headerDp)) { SkeletonGrid() }
+                        items.isEmpty() && error != null -> Box(Modifier.padding(top = headerDp)) { ErrorState(error!!, { scope.launch { load() } }) }
+                        items.isEmpty() -> Box(Modifier.padding(top = headerDp)) { MessageState(Icons.Outlined.LocalOffer,
+                            if (applied.isNotEmpty() || type != null) "ملقيناش عروض بالمواصفات دي" else "مفيش عروض في القسم ده دلوقتي",
+                            if (applied.isNotEmpty() || type != null) "جرّب كلمة تانية أو شيل فلتر" else "أول ما ينزل عرض جديد هيظهر هنا") }
+                        else -> LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = headerDp + 4.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(items, key = { it.id }) { d ->
+                                ProductCard(d, d.id in favs, { scope.launch { c.deals.toggleFavorite(d, d.id in favs) } }, { onProduct(d.id) })
+                            }
+                            if (!end) item(span = { GridItemSpan(maxLineSpan) }) {
+                                LaunchedEffect(items.size) { if (!loading) load() }
+                                Text("بنحمّل كمان…", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            // header slides up over the products (moved, never re-measured: smooth); the filter + stores row stays visible
+            Column(Modifier.fillMaxWidth().zIndex(1f).onSizeChanged { headerH = it.height }
+                .graphicsLayer { translationY = hide.offset }.background(MaterialTheme.colorScheme.background)) {
+                Column(Modifier.onSizeChanged { hide.range = it.height.toFloat() }) {
             // other departments, one tap away
             androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CATEGORY_MENU.size) { i ->
@@ -440,17 +466,14 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                         leadingIcon = { Text(SUB_EMOJI[x] ?: "") }, label = { Text(x) })
                 }
             }
-          }
-          }
-            Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize()) {
-                    if (types.isNotEmpty() && hide.visible) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                    if (types.isNotEmpty()) androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(types.size) { i ->
                             val t = types[i].first
                             androidx.compose.material3.FilterChip(selected = type == t, onClick = { type = if (type == t) null else t }, label = { Text(t.trim()) })
                         }
                     }
+                }
                     androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         item {
@@ -463,29 +486,16 @@ fun CategoryScreen(category: String, onBack: () -> Unit, onProduct: (String) -> 
                                 sort = when (sort) { "discount" -> "price_asc"; "price_asc" -> "price_desc"; "price_desc" -> "newest"; else -> "discount" }
                             }, label = { Text(when (sort) { "price_asc" -> "↑ الأرخص"; "price_desc" -> "↓ الأغلى"; "newest" -> "🆕 الأحدث"; else -> "🔥 أعلى خصم" }) })
                         }
+                        items(com.dealsmasr.app.ui.deals.STORES.size) { i ->
+                            val (id, name) = com.dealsmasr.app.ui.deals.STORES[i]
+                            androidx.compose.material3.FilterChip(selected = id in stores, onClick = { stores = if (id in stores) stores - id else stores + id },
+                                label = { Text(name) })
+                        }
                         items(listOf(30, 50, 70).size) { i ->
                             val p = listOf(30, 50, 70)[i]
                             androidx.compose.material3.FilterChip(selected = minPct == p, onClick = { minPct = if (minPct == p) 0 else p }, label = { Text("+$p%") })
                         }
                     }
-                    when {
-                        items.isEmpty() && loading -> SkeletonGrid()
-                        items.isEmpty() && error != null -> ErrorState(error!!, { scope.launch { load() } })
-                        items.isEmpty() -> MessageState(Icons.Outlined.LocalOffer,
-                            if (applied.isNotEmpty() || type != null) "ملقيناش عروض بالمواصفات دي" else "مفيش عروض في القسم ده دلوقتي",
-                            if (applied.isNotEmpty() || type != null) "جرّب كلمة تانية أو شيل فلتر" else "أول ما ينزل عرض جديد هيظهر هنا")
-                        else -> LazyVerticalGrid(GridCells.Adaptive(160.dp), contentPadding = PaddingValues(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(items, key = { it.id }) { d ->
-                                ProductCard(d, d.id in favs, { scope.launch { c.deals.toggleFavorite(d, d.id in favs) } }, { onProduct(d.id) })
-                            }
-                            if (!end) item(span = { GridItemSpan(maxLineSpan) }) {
-                                LaunchedEffect(items.size) { if (!loading) load() }
-                                Text("بنحمّل كمان…", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
             }
         }
     }

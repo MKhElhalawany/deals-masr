@@ -37,19 +37,28 @@ return (function(){
     if(j>=0){var seg=html.slice(j,j+20000), r=seg.match(/"retailPrice"\s*:\s*\{[^{}]*?"amount"\s*:\s*"?([\d.]+)"?[^{}]*?\}/);
       if(r){retail=parseFloat(r[1]);var sy=r[0].match(/"amountWithSymbol"\s*:\s*"([^"]*)"/);if(sy)cur=sy[1];}}}
   var startsFrom=/(تبدأ من|يبدأ من|ابتداء|From|Starting)/i.test(cur);
-  var opts=R.querySelectorAll('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"] [class*="item"],[class*="sale-attr"] li,[class*="product-intro__size"] [class*="radio"],[class*="size-item"]');
-  function isSel(o){return /active|selected|checked/i.test(String(o.className||''))||o.getAttribute('aria-checked')==='true'||o.getAttribute('aria-selected')==='true';}
+  var opts=R.querySelectorAll('[class*="size-radio"],[class*="sku-item"],[class*="attr-item"],[class*="saleAttr"] [class*="item"],[class*="sale-attr"] li,[class*="product-intro__size"] [class*="radio"],[class*="size-item"],[class*="color-radio"],[class*="color-item"],[class*="goods-color"] [class*="item"],[class*="main-sale-attr"] [class*="item"]');
+  // drop wrappers that contain another option (keep the innermost clickable option)
+  opts=Array.prototype.filter.call(opts,function(o){return !Array.prototype.some.call(opts,function(x){return x!==o&&o.contains(x);});});
+  function cls(e){return e?String((e.className&&e.className.baseVal!==undefined)?e.className.baseVal:(e.className||'')):'';}
+  // the "selected" mark can sit on the option, its wrapper or a child (SHEIN changes this often)
+  function isSel(o){return /(^|[\s_-])(active|selected|checked|current)([\s_-]|$)/i.test(cls(o)+' '+cls(o.parentElement))||o.getAttribute('aria-checked')==='true'||
+    o.getAttribute('aria-selected')==='true'||!!o.querySelector('[class*="active"],[class*="selected"],[aria-checked="true"]');}
   // each choice group (size, colour, type…) separately: a group with 2+ options and none chosen still changes the price
-  var groups=[],missing=[];
-  Array.prototype.forEach.call(opts,function(o){var g=o.parentElement;if(g&&groups.indexOf(g)<0)groups.push(g);});
-  groups.forEach(function(g){var its=Array.prototype.filter.call(g.children,function(c){return c.getBoundingClientRect().width>0;});
+  var groups=[],gItems=[],missing=[];
+  Array.prototype.forEach.call(opts,function(o){var g=o.parentElement,inside=[];
+    for(var k=0;k<6&&g;k++,g=g.parentElement){inside=Array.prototype.filter.call(opts,function(x){return g.contains(x);});if(inside.length>=2)break;}
+    if(g&&inside.length>=2&&groups.indexOf(g)<0){groups.push(g);gItems.push(inside);}});
+  // a group inside another group: keep the inner ones only
+  for(var gi=groups.length-1;gi>=0;gi--){if(groups.some(function(h,hi){return hi!==gi&&groups[gi].contains(h);})){groups.splice(gi,1);gItems.splice(gi,1);}}
+  groups.forEach(function(g,gx){var its=gItems[gx].filter(function(c){return c.getBoundingClientRect().width>0;});
     if(its.length<2||its.some(isSel))return;
     var lab='',x=g;for(var k=0;k<3&&x&&!lab;k++,x=x.parentElement){var t=(x.textContent||'').slice(0,200);
       if(/مقاس|المقاس|Size/i.test(t))lab='المقاس';else if(/لون|اللون|Colou?r/i.test(t))lab='اللون';}
     lab=lab||'النوع';if(missing.indexOf(lab)<0)missing.push(lab);});
   var picked1=missing.length===0&&Array.prototype.some.call(opts,isSel);
   var gOut=[],gEls=[];
-  groups.forEach(function(g){var its=Array.prototype.filter.call(g.children,function(c){return c.getBoundingClientRect().width>0;});
+  groups.forEach(function(g,gx){var its=gItems[gx].filter(function(c){return c.getBoundingClientRect().width>0;});
     if(its.length<1)return;
     var lab='',x=g;for(var k=0;k<3&&x&&!lab;k++,x=x.parentElement){var t=(x.textContent||'').slice(0,200);
       if(/مقاس|المقاس|Size/i.test(t))lab='المقاس';else if(/لون|اللون|Colou?r/i.test(t))lab='اللون';}

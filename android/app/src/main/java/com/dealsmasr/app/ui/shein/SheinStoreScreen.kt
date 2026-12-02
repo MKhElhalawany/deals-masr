@@ -848,85 +848,86 @@ private fun SmallPill(icon: ImageVector, label: String, color: Color, onClick: (
 private fun ChoiceSheet(start: PageProduct, live: PageProduct?, latest: () -> PageProduct?, cfg: SheinPricingConfig, engine: ShopEngine, onClose: () -> Unit,
                         onAdd: (PageProduct, String, String, Int, Double) -> Unit) {
     val scope = rememberCoroutineScope()
-    val groups = (live?.takeIf { it.url == start.url }?.groups ?: start.groups)
-    val picks = remember(start.url) { androidx.compose.runtime.mutableStateMapOf<Int, Int>().apply { groups.forEachIndexed { i, g -> if (g.selected >= 0) put(i, g.selected) } } }
-    var qty by remember(start.url) { mutableIntStateOf(if (start.bag) 1 else start.qty) }
-    var size by remember(start.url) { mutableStateOf(start.size) }
-    var kind by remember(start.url) { mutableStateOf(start.color) }
-    var noSize by remember(start.url) { mutableStateOf(false) }
+    val cur = live?.takeIf { it.url == start.url } ?: start          // what SHEIN's page shows right now (updates live)
+    val groups = cur.groups
+    val picks = remember(start.url) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+    // what the customer already chose on SHEIN's page is filled in automatically
+    LaunchedEffect(groups.map { it.selected }) { groups.forEachIndexed { i, g -> if (g.selected >= 0 && !picks.containsKey(i)) picks[i] = g.selected } }
+    var qty by remember(start.url) { mutableIntStateOf(if (start.bag) 1 else start.qty.coerceAtLeast(1)) }
     var phase by remember(start.url) { mutableIntStateOf(0) }   // 0 choose · 1 reading SHEIN's price · 2 priced
     var unit by remember(start.url) { mutableStateOf<Double?>(null) }
-    val allChosen = start.bag || if (groups.isNotEmpty()) groups.indices.all { picks.containsKey(it) } else (size.isNotBlank() || noSize)
-    val sizeText = groups.withIndex().filter { it.value.label == "المقاس" }.mapNotNull { (i, g) -> picks[i]?.let { g.options.getOrNull(it) } }.joinToString(" ")
-    val kindText = groups.withIndex().filter { it.value.label != "المقاس" }.mapNotNull { (i, g) -> picks[i]?.let { "${g.label}: ${g.options.getOrNull(it)}" } }.joinToString(" · ")
-    ModalBottomSheet(onDismissRequest = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).padding(bottom = 26.dp).navigationBarsPadding(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (start.bag) "سعر الباج كلها" else "اختار المواصفات 👇", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
-            if (!start.bag) Text(start.title, maxLines = 2, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (!start.bag && groups.isNotEmpty()) groups.forEachIndexed { gi, g ->
-                Text("${g.label}${if (picks.containsKey(gi)) "" else " — لازم تختار"}", fontWeight = FontWeight.Bold,
-                    color = if (picks.containsKey(gi)) MaterialTheme.colorScheme.onSurface else Color(0xFFB45309))
-                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    g.options.forEachIndexed { oi, o ->
-                        androidx.compose.material3.FilterChip(selected = picks[gi] == oi, onClick = { picks[gi] = oi; phase = 0; unit = null },
-                            label = { Text(o.ifBlank { "${oi + 1}" }) })
+    val readSize = cur.size.trim(); val readKind = cur.color.trim()
+    val allChosen = start.bag || if (groups.isNotEmpty()) groups.indices.all { picks.containsKey(it) } else (readSize.isNotBlank() || !cur.hasOpts)
+    val sizeText = groups.withIndex().filter { it.value.label == "المقاس" }.mapNotNull { (i, g) -> picks[i]?.let { g.options.getOrNull(it) } }
+        .joinToString(" ").ifBlank { readSize }
+    val kindText = groups.withIndex().filter { it.value.label != "المقاس" }.mapNotNull { (i, g) -> picks[i]?.let { "${g.label}: ${g.options.getOrNull(it)}" } }
+        .joinToString(" · ").ifBlank { readKind }
+    val sheet = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 18.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (phase != 2) {
+                Text(if (start.bag) "سعر الباج كلها" else "اختار المواصفات 👇", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black)
+                if (!start.bag && groups.isNotEmpty()) groups.forEachIndexed { gi, g ->
+                    Text(g.label + if (picks.containsKey(gi)) " ✓" else " — اختار", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+                        color = if (picks.containsKey(gi)) Color(0xFF16A34A) else Color(0xFFD97706))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        g.options.forEachIndexed { oi, o ->
+                            androidx.compose.material3.FilterChip(selected = picks[gi] == oi, onClick = { picks[gi] = oi; unit = null },
+                                label = { Text(o.ifBlank { "${oi + 1}" }, style = MaterialTheme.typography.labelMedium) })
+                        }
                     }
                 }
-            }
-            if (!start.bag && groups.isEmpty()) {
-                androidx.compose.material3.OutlinedTextField(size, { size = it; phase = 0 }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("المقاس (زي اللي اخترته في صفحة شي إن)") }, enabled = !noSize)
-                androidx.compose.material3.OutlinedTextField(kind, { kind = it }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("اللون / النوع (لو فيه)") })
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.Checkbox(noSize, { noSize = it; phase = 0 })
-                    Text("المنتج ده مالوش مقاس (إكسسوار، جهاز…)", style = MaterialTheme.typography.bodySmall)
+                if (!start.bag && groups.isEmpty()) {
+                    // choices read from SHEIN's page (the customer chooses there; nothing to type here)
+                    if (readSize.isNotBlank()) Text("✓ المقاس: $readSize", color = Color(0xFF16A34A), fontWeight = FontWeight.Bold)
+                    if (readKind.isNotBlank()) Text("✓ $readKind", color = Color(0xFF16A34A), fontWeight = FontWeight.Bold)
+                    if (readSize.isBlank() && cur.hasOpts) Text("📏 اختار المقاس من صفحة شي إن فوق — هيتملى هنا لوحده",
+                        color = Color(0xFFD97706), fontWeight = FontWeight.Bold)
                 }
-            }
-            if (!start.bag) Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("العدد", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                QtyButton("−", qty > 1) { qty-- }
-                Text("$qty", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 14.dp))
-                QtyButton("+", qty < 20) { qty++ }
-            }
-            when (phase) {
-                0 -> Button(enabled = allChosen, onClick = {
-                    // pick the same options on SHEIN's page, then read SHEIN's price for exactly that choice
-                    groups.forEachIndexed { gi, g -> picks[gi]?.let { oi -> if (oi != g.selected) engine.choose(gi, oi) } }
+                if (!start.bag) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("العدد", fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    QtyButton("−", qty > 1) { qty-- }
+                    Text("$qty", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black, modifier = Modifier.padding(horizontal = 14.dp))
+                    QtyButton("+", qty < 20) { qty++ }
+                }
+                if (phase == 1) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(50.dp)) {
+                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text("بنجيب سعر اختيارك من شي إن…")
+                } else Button(enabled = allChosen, onClick = {
+                    // select the same options on SHEIN's page, then read SHEIN's own price for exactly that choice
+                    val changed = groups.withIndex().filter { (gi, g) -> picks[gi] != null && picks[gi] != g.selected }
+                    changed.forEach { (gi, _) -> engine.choose(gi, picks[gi]!!) }
                     phase = 1
                     scope.launch {
-                        delay(if (groups.any { g -> picks[groups.indexOf(g)] != g.selected }) 2200 else 600)
+                        delay(if (changed.isNotEmpty()) 2200 else 400)
                         var tries = 0
                         while (tries++ < 6 && latest()?.retailSar == null) delay(500)
                         unit = latest()?.takeIf { it.url == start.url }?.retailSar ?: start.retailSar
                         phase = if (unit != null) 2 else 0
                     }
-                }, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp)) {
+                }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp)) {
                     Text(if (allChosen) "🇪🇬 احسب السعر بالمصري" else "اختار كل المواصفات الأول", fontWeight = FontWeight.Bold)
                 }
-                1 -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text("بنجيب سعر اختيارك من شي إن…")
+            } else {
+                // priced: only the result + add (choices hidden; "تعديل" brings them back)
+                val u = unit ?: 0.0
+                val total = SheinPricing.line(BigDecimal(u.toString()), qty, cfg).lineTotalEgp
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("السعر لحد باب بيتك 🇪🇬", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { phase = 0 }) { Text("تعديل") }
                 }
-                else -> {
-                    val u = unit ?: 0.0
-                    val total = SheinPricing.line(BigDecimal(u.toString()), qty, cfg).lineTotalEgp
-                    Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Text("🇪🇬 لحد باب بيتك" + if (qty > 1) " ($qty قطع)" else "", style = MaterialTheme.typography.labelLarge)
-                            Text(Money.egp(total), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
-                            Text("+ ${Money.egp(cfg.deliveryFeeEgp)} شحن ثابت للطلب كله", style = MaterialTheme.typography.labelSmall)
-                            val chosen = listOf(sizeText.ifBlank { size.takeIf { !noSize } ?: "" }.let { if (it.isBlank()) "" else "المقاس: $it" },
-                                kindText.ifBlank { kind }).filter { it.isNotBlank() }.joinToString(" · ")
-                            if (chosen.isNotBlank()) Text("✓ $chosen", style = MaterialTheme.typography.labelMedium, color = Color(0xFF15803D))
-                        }
+                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(16.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                        Text(Money.egp(total), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+                        Text((if (qty > 1) "$qty قطع · " else "") + "+ ${Money.egp(cfg.deliveryFeeEgp)} شحن ثابت للطلب كله", style = MaterialTheme.typography.labelMedium)
+                        val chosen = listOf(sizeText.let { if (it.isBlank()) "" else "المقاس: $it" }, kindText).filter { it.isNotBlank() }.joinToString(" · ")
+                        if (chosen.isNotBlank()) Text("✓ $chosen", style = MaterialTheme.typography.labelMedium, color = Color(0xFF16A34A))
                     }
-                    Button(onClick = {
-                        onAdd(start, if (start.bag) "" else sizeText.ifBlank { if (noSize) "" else size.trim() },
-                            if (start.bag) "" else kindText.ifBlank { kind.trim() }, qty, u)
-                    }, modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = INDIGO)) {
-                        Text("أضف للسلة 🛒", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
-                    }
+                }
+                Button(onClick = { onAdd(start, if (start.bag) "" else sizeText, if (start.bag) "" else kindText, qty, u) },
+                    modifier = Modifier.fillMaxWidth().height(54.dp), shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = INDIGO)) {
+                    Text("أضف للسلة 🛒", fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
