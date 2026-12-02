@@ -211,6 +211,7 @@ create trigger call_scan after insert or update of status on public.orders for e
         S.sql(ref, f"select cron.unschedule('osm-{i}') from cron.job where jobname = 'osm-{i}'")
     for i in range(26):
         S.sql(ref, f"select cron.schedule('osm-{i}', '{(i * 3) % 60} {2 + (i * 3) // 60} * * 5', $c$select app_private.call_scan('{{\"job\":\"osm\",\"tile\":{i}}}'::jsonb)$c$)")
+    S.sql(ref, "select cron.schedule('osm-ai', '*/4 * * * *', $c$select app_private.call_scan('{\"job\":\"osm_ai\"}'::jsonb) where exists (select 1 from public.restaurants where grp = 'أخرى' and sub is null)$c$)")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear
@@ -315,9 +316,10 @@ create trigger call_scan after insert or update of status on public.orders for e
     else:
         print("TELEGRAM_DEALS_BOT_TOKEN: not set (public deals bot off)")
     try:   # first fill of the restaurants directory (later the weekly cron keeps it fresh)
-        cnt = (S.sql(ref, "select count(*)::int as n, count(distinct chain)::int as c from public.restaurants") or [{}])[0]
-        print(f"restaurants: {cnt.get('n')} places, {cnt.get('c')} chains")
-        if (cnt.get("n") or 0) < 6000:
+        cnt = (S.sql(ref, "select count(*)::int as n, count(distinct chain)::int as c, "
+                          "coalesce(extract(epoch from now() - max(updated_at)) / 86400, 99)::float as age from public.restaurants") or [{}])[0]
+        print(f"restaurants: {cnt.get('n')} places, {cnt.get('c')} chains, refreshed {cnt.get('age', 99):.1f} days ago")
+        if (cnt.get("n") or 0) < 1000 or (cnt.get("age") or 99) > 7:   # weekly refresh from the runner
             # the runner asks Overpass itself (Supabase's address is refused by the main Overpass server) and hands
             # the places to the scan function, which classifies and stores them
             tiles = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "osm_tiles"}, timeout=60).json()["tiles"]
@@ -331,7 +333,9 @@ create trigger call_scan after insert or update of status on public.orders for e
                         o = httpx.post(host, data={"data": oq}, headers=ua, timeout=190)
                         tried.append(f"{host.split('/')[2]} {o.status_code}")
                         if o.status_code == 200:
-                            els = o.json().get("elements"); break
+                            j = o.json()
+                            if j.get("elements") or not j.get("remark"):   # a "remark" with no places = the server gave up
+                                els = j.get("elements") or []; break
                     except Exception as e:
                         tried.append(f"{host.split('/')[2]} {type(e).__name__}")
                 if els is None:

@@ -12,7 +12,7 @@ import { webOffers } from "../_shared/websearch.ts";
 import * as WS from "../_shared/websearch.ts";
 import { aiErrors } from "../_shared/gemini.ts";
 import { parseTelegram } from "./telegram.ts";
-import { ingestOsm, runOsm, TILES } from "./osm.ts";
+import { classifyOthersAi, ingestOsm, runOsm, TILES } from "./osm.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
 const KEY = Deno.env.get("SERVICE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -503,6 +503,7 @@ Deno.serve(async (req) => {
     let out: unknown;
     if (body.job === "order") out = await runOrder(String(body.id));
     else if (body.job === "probe") out = await probe(String(body.url));
+    else if (body.job === "osm_ai") out = await classifyOthersAi(rest, Math.min(120, Number(body.n) || 80));
     else if (body.job === "osm_tiles") out = { tiles: TILES };
     else if (body.job === "osm_ingest") out = await ingestOsm(rest, Array.isArray(body.elements) ? body.elements.slice(0, 20000) : []);
     else if (body.job === "osm") out = await runOsm(rest, Number(body.tile ?? 0));

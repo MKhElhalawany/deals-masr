@@ -1,4 +1,5 @@
 // Restaurants of Egypt from OpenStreetMap (Overpass API, free; data © OpenStreetMap contributors, ODbL).
+import { gemini } from "../_shared/gemini.ts";
 // One request per kind (restaurant / fast_food / cafe), weekly. Each place → chain key + cuisine group/sub type.
 
 type Rest = (method: string, path: string, body?: unknown, prefer?: string) => Promise<any>;
@@ -115,4 +116,31 @@ export async function ingestOsm(rest: Rest, elements: any[]): Promise<{ places: 
   for (let i = 0; i < rows.length; i += 500)
     await rest("POST", "restaurants", rows.slice(i, i + 500), "return=minimal,resolution=merge-duplicates");
   return { places: rows.length };
+}
+
+/** Places the word rules couldn't place («أخرى»): the free AI reads the names and puts them in a group / sub type. */
+export async function classifyOthersAi(rest: Rest, n = 80): Promise<Record<string, unknown>> {
+  const rows: { id: string; name: string; name_en: string | null; kind: string }[] =
+    await rest("GET", `restaurants?select=id,name,name_en,kind&grp=eq.${encodeURIComponent("أخرى")}&sub=is.null&limit=${n}`, undefined, "");
+  if (!rows?.length) return { done: true };
+  const menu = RULES.map((r) => `${r.grp} / ${r.sub}`).filter((x, i, a) => a.indexOf(x) === i).join("\n");
+  const g = await gemini("You classify Egyptian restaurants by name. For each numbered place pick ONE line from this list " +
+    `(group / sub type):\n${menu}\nIf the name gives no clue, use "أخرى / عام". Reply JSON {"r":[{"n":number,"g":"group","s":"sub"}]}.`,
+    [{ role: "user", text: JSON.stringify(rows.map((r, i) => ({ n: i, name: r.name, en: r.name_en, kind: r.kind }))) }],
+    { json: true, maxTokens: 2500, temperature: 0 });
+  if (!g) return { error: "ai busy" };
+  let out: { n: number; g: string; s: string }[] = [];
+  try { out = JSON.parse(g.text).r ?? []; } catch { return { error: "ai reply" }; }
+  const ok = new Set(RULES.map((r) => `${r.grp}|${r.sub}`));
+  let done = 0;
+  for (const o of out) {
+    const r = rows[Number(o.n)]; if (!r) continue;
+    const pair = ok.has(`${o.g}|${o.s}`) ? { grp: o.g, sub: o.s } : { grp: "أخرى", sub: "عام" };
+    await rest("PATCH", `restaurants?id=eq.${encodeURIComponent(r.id)}`, pair);
+    done++;
+  }
+  // anything the AI skipped: mark as looked at so the next batch moves on
+  const seen = new Set(out.map((o) => Number(o.n)));
+  for (const [i, r] of rows.entries()) if (!seen.has(i)) await rest("PATCH", `restaurants?id=eq.${encodeURIComponent(r.id)}`, { sub: "عام" });
+  return { classified: done, batch: rows.length };
 }
