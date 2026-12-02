@@ -72,9 +72,12 @@ export async function pagePrice(url: string): Promise<{ price: number; title: st
   const price = Number(html.match(/"price"\s*:\s*"?(\d+(?:\.\d+)?)"?[^{}]{0,200}"priceCurrency"\s*:\s*"EGP"/)?.[1]
     ?? html.match(/"priceCurrency"\s*:\s*"EGP"[^{}]{0,200}"price"\s*:\s*"?(\d+(?:\.\d+)?)/)?.[1]
     ?? html.match(/product:price:amount"\s+content="(\d+(?:\.\d+)?)"/)?.[1] ?? NaN);
-  const av = html.match(/"availability"\s*:\s*"[^"]*?(InStock|OutOfStock|SoldOut|Discontinued|PreOrder|BackOrder|LimitedAvailability|InStoreOnly)"/i)?.[1]
-    ?? html.match(/product:availability"\s+content="([^"]+)"/i)?.[1] ?? "";
-  const stock = /^(instock|limitedavailability|in stock|instoreonly)$/i.test(av) ? true : /(outofstock|soldout|discontinued|out of stock|oos)/i.test(av) ? false : null;
+  // a page lists one availability per size/colour: sold out only when NONE of them is in stock
+  const avs = [...html.matchAll(/"availability"\s*:\s*"[^"]*?(InStock|OutOfStock|SoldOut|Discontinued|PreOrder|BackOrder|LimitedAvailability|InStoreOnly|OnlineOnly)"/gi)].map((m) => m[1].toLowerCase());
+  const meta = html.match(/product:availability"\s+content="([^"]+)"/i)?.[1]?.toLowerCase();
+  if (meta) avs.push(meta.replace(/\s/g, ""));
+  const stock = !avs.length ? null : avs.some((a) => /^(instock|limitedavailability|instoreonly|onlineonly|preorder|backorder|available)$/.test(a)) ? true
+    : avs.every((a) => /(outofstock|soldout|discontinued|oos)/.test(a)) ? false : null;
   if (!(price > 0) && stock === null) return null;
   return { price, stock, title: html.match(/<title>([^<]{3,200})<\/title>/)?.[1]?.trim() ?? "", image: html.match(/og:image"\s+content="([^"]+)"/)?.[1] ?? null };
 }
@@ -168,6 +171,36 @@ export async function webOffers(product: string, price: number): Promise<WebOffe
   cache.set(key, { at: Date.now(), v });
   return v;
 }
+/** Google Lens (via Serper): shops showing the same photo → Egyptian shop offers with the price read from their page. */
+const lensCache = new Map<string, { at: number; v: WebOffer[] }>();
+export async function lensOffers(image: string | null, ref = 0): Promise<WebOffer[]> {
+  if (!SERPER || !image || !image.startsWith("https://")) return [];
+  const c = lensCache.get(image);
+  if (c && Date.now() - c.at < 12 * 3600_000) return c.v;
+  const r = await fetch("https://google.serper.dev/lens", { method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ url: image, gl: "eg", hl: "ar" }) })
+    .then((x) => x.ok ? x.json() : null).catch(() => null);
+  const items: any[] = [...(r?.organic ?? []), ...(r?.visual_matches ?? []), ...(r?.visualMatches ?? [])];
+  const egypt = (u: string) => /\.eg$|\.eg\//.test(host(u) + "/") || /(amazon\.eg|noon\.com\/egypt|jumia\.com\.eg|btech|raneen|2b\.com\.eg|elarabygroup|cairosales|dubaiphone|carrefouregypt|hyperone)/i.test(u);
+  const out: WebOffer[] = [];
+  const seen = new Set<string>();
+  await Promise.all(items.slice(0, 40).map(async (it) => {
+    const url = String(it.link ?? it.url ?? "");
+    if (!url.startsWith("https://") || seen.has(url) || !egypt(url)) return;
+    seen.add(url);
+    const p = await Promise.race([pagePrice(url).catch(() => null), new Promise<null>((res) => setTimeout(() => res(null), 3500))]);
+    let price = p?.price ?? NaN;
+    if (!(price > 0)) price = snippetPrice(`${it.title ?? ""} ${it.price ?? ""}`);
+    if (!(price > 0) || (ref > 0 && (price < ref * 0.3 || price > ref * 3))) return;
+    const title = (p?.title || String(it.title ?? "")).slice(0, 200);
+    if (title.length < 4) return;
+    out.push({ store: String(it.source ?? host(url)).slice(0, 40), title, url, price, image_url: p?.image ?? it.imageUrl ?? it.thumbnailUrl ?? null });
+  }));
+  lastRaw += ` · lens: ${items.length} → ${out.length}`;
+  lensCache.set(image, { at: Date.now(), v: out });
+  return out;
+}
+
 export const webSearchConfigured = () => !!(SERPER || TAVILY || BRAVE || (CSE_KEY && CSE_CX));
 
 /** SHEIN Saudi products for a query (Google results limited to shein.com, Saudi Arabia), with the riyal price when shown. */

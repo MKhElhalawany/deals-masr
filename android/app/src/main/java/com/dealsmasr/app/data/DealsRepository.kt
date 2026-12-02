@@ -240,7 +240,8 @@ class DealsRepository(
             }, o.num("saving") ?: 0.0,
             (o["web"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
                 (e as? JsonObject)?.let { x -> x.num("price")?.let { pr ->
-                    PriceOffer(x.str("store").orEmpty() + (x.str("title")?.let { t -> " — " + t.take(50) } ?: ""), pr, x.str("url").orEmpty(), false) } }
+                    PriceOffer(x.str("store").orEmpty() + (x.str("title")?.let { t -> " — " + t.take(60) } ?: ""), pr, x.str("url").orEmpty(), false,
+                        (x["stock"] as? JsonPrimitive)?.booleanOrNull, "شبهه — مش نفس الموديل بالظبط") } }
             })
     }
 

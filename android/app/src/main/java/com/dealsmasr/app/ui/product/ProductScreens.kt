@@ -294,7 +294,7 @@ fun VerifyDeal(id: String) {
                 "أقل سعر شفناه ${Money.egp(r.lowest)} · أعلى سعر ${Money.egp(r.highest ?: r.lowest)} · بنتابعه من ${maxOf(1, (r.days ?: 0.0).toInt())} يوم",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // one comparison: this deal + the same model in every other store / site we found (Google Egypt), cheapest first
-            val all = (r.offers + r.web).distinctBy { it.url.ifBlank { it.store + it.price } }.sortedBy { it.price }
+            val all = r.offers.distinctBy { it.url.ifBlank { it.store + it.price } }.sortedBy { it.price }
             if (all.size > 1) {
                 val here = r.offers.firstOrNull { it.here }?.price
                 val minP = all.filter { it.inStock != false }.minOfOrNull { it.price } ?: all.minOf { it.price }
@@ -333,9 +333,32 @@ fun VerifyDeal(id: String) {
                     }
                 }
             }
+            // similar products: clearly NOT the same model — shown for variety, with how much cheaper/dearer they are
+            val here0 = r.offers.firstOrNull { it.here }?.price
+            if (r.web.isNotEmpty()) {
+                Text("👀 منتجات شبهه (مش نفس الموديل بالظبط)", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                r.web.take(8).forEach { o ->
+                    androidx.compose.material3.Surface(onClick = { if (o.url.isNotBlank()) openUrl(ctx, o.url) }, shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(o.store, maxLines = 2, style = MaterialTheme.typography.bodySmall)
+                                val diff = here0?.let { o.price - it }
+                                val tag = listOfNotNull(
+                                    if (o.inStock == false) "❌ خلصان" else null,
+                                    diff?.let { if (it < -1) "أرخص من هنا بـ ${Money.egp(-it)}" else if (it > 1) "أغلى بـ ${Money.egp(it)}" else "نفس السعر" })
+                                if (tag.isNotEmpty()) Text(tag.joinToString(" · "), style = MaterialTheme.typography.labelSmall,
+                                    color = if (diff != null && diff < -1 && o.inStock != false) com.dealsmasr.app.ui.theme.Success else MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(Money.egp(o.price), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
             if (all.size > 1) Text("بنراجع السعر والمخزون من صفحة كل متجر وقت ما بتدوس · في الهدوم والجزم السعر ممكن يختلف حسب المقاس واللون",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            else Text("🔎 دورنا في كل مواقع مصر ومالقيناش نفس المنتج بالظبط في مكان تاني — مش بنقارن بحاجة شبهه.",
+            else Text(if (r.web.isEmpty()) "🔎 دورنا في كل مواقع مصر بالاسم والصورة ومالقيناش نفس المنتج في مكان تاني."
+                else "🔎 مالقيناش نفس الموديل بالظبط في مكان تاني — فوق منتجات شبهه للمقارنة.",
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             r.cheaper?.let { ch ->
                 Button(onClick = { openUrl(ctx, ch.url) }, modifier = Modifier.fillMaxWidth()) {
