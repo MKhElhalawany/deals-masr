@@ -195,7 +195,7 @@ fun HomeScreen(
                     QuickTiles(
                         onTier = onOpenTier,
                         onFresh = {
-                            scope.launch { list.animateScrollToItem(4) }   // hero · tiles · update line · categories · «نزل حالاً»
+                            scope.launch { list.animateScrollToItem(3) }   // hero · tiles · update line · «نزل حالاً»
                         },
                         onCrazy = onCrazy,
                     )
@@ -216,22 +216,6 @@ fun HomeScreen(
                             Text("آخر تحديث ${relativeTime(s.lastRefresh / 1000)} · ${s.deals.size} عرض",
                                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 16.dp))
-                        }
-                        item(key = "cats") {
-                            LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(com.dealsmasr.app.ui.browse.CATEGORY_MENU.size) { i ->
-                                    val main = com.dealsmasr.app.ui.browse.CATEGORY_MENU[i].first
-                                    Column(Modifier.width(74.dp).clickable { onCategory(main) }, horizontalAlignment = Alignment.CenterHorizontally) {
-                                        val cc = com.dealsmasr.app.ui.browse.CATEGORY_COLORS[main] ?: Color.Gray
-                                        Box(Modifier.size(56.dp).background(Brush.linearGradient(listOf(cc, cc.copy(alpha = 0.6f))), CircleShape)
-                                            .border(2.dp, cc.copy(alpha = 0.35f), CircleShape).padding(2.dp),
-                                            contentAlignment = Alignment.Center) {
-                                            Icon(com.dealsmasr.app.ui.browse.CATEGORY_ICONS[main] ?: Icons.Outlined.LocalOffer, null, tint = Color.White)
-                                        }
-                                        Text(main, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                                    }
-                                }
-                            }
                         }
                         if (fresh.isNotEmpty()) {
                             item(key = "h_fresh") { SectionHeader("🆕 نزل حالاً") }
@@ -353,13 +337,13 @@ private fun QuickTiles(onTier: (String?) -> Unit, onFresh: () -> Unit, onCrazy: 
         T("📣 عروض مجمعة", "من جروبات العروض أول بأول", listOf(Color(0xFFB3123A), Color(0xFFE4572E))) { onCrazy(0) },
         T("🍔 مطاعم وخروجات", "أكل وكافيهات وخروجات", listOf(Color(0xFFE07B00), Color(0xFFF2A93B))) { onCrazy(3) },
         T("🎟️ كوبونات", "أكواد خصم جاهزة", listOf(Color(0xFF0F7B5F), Color(0xFF2BAE87))) { onCrazy(1) },
-        T("🎁 اشتري واكسب هدية", "اشتري 1 خد 1 · اشتري 2 خد 3 وغيرهم", listOf(Color(0xFF5B2A86), Color(0xFF8E4FC4))) { onCrazy(2) },
+        T("🎁 هدايا مع الشراء", "1+1 · 2+1 وكل عروض الهدية", listOf(Color(0xFF5B2A86), Color(0xFF8E4FC4))) { onCrazy(2) },
     )
     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         tiles.chunked(2).forEachIndexed { r, row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 row.forEachIndexed { i, t ->
-                    Box(Modifier.weight(1f).height(if (row.size == 1) 70.dp else 82.dp).clip(RoundedCornerShape(18.dp))
+                    Box(Modifier.weight(1f).height(82.dp).clip(RoundedCornerShape(18.dp))
                         .background(Brush.horizontalGradient(t.colors)).clickable { t.go() }
                         .shine(4000 + (r * 2 + i) * 450, 0.16f).padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Column {
