@@ -325,7 +325,7 @@ create trigger call_scan after insert or update of status on public.orders for e
             tiles = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "osm_tiles"}, timeout=60).json()["tiles"]
             ua = {"User-Agent": "Lo2ta-deals-app/1.0 (restaurants directory; github.com/MKhElhalawany/deals-masr)"}
             for i, t in enumerate(tiles):
-                oq = f'[out:json][timeout:170];nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"]({t[0]},{t[1]},{t[2]},{t[3]});out center tags;'
+                oq = f'[out:json][timeout:170];area["ISO3166-1"="EG"][admin_level=2]->.eg;nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](area.eg)({t[0]},{t[1]},{t[2]},{t[3]});out center tags;'
                 els, tried = None, []
                 for host in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
                              "https://maps.mail.ru/osm/tools/overpass/api/interpreter"):

@@ -77,7 +77,7 @@ export const TILES: [number, number, number, number][] = [
 export async function runOsm(rest: Rest, tile: number): Promise<Record<string, unknown>> {
   const t0 = TILES[tile];
   if (!t0) return { error: "tile" };
-  const q = `[out:json][timeout:40];nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](${t0.join(",")});out center tags;`;
+  const q = `[out:json][timeout:40];area["ISO3166-1"="EG"][admin_level=2]->.eg;nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](area.eg)(${t0.join(",")});out center tags;`;
   let data: any = null;
   const tried: string[] = [];
   for (const host of ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]) {
@@ -91,14 +91,28 @@ export async function runOsm(rest: Rest, tile: number): Promise<Record<string, u
   return { tile, ...(await ingestOsm(rest, data.elements)) };
 }
 
+/** inside Egypt? (the tiles are rectangles: Sinai's touches Israel/Gaza/Aqaba, the west one Libya) */
+export function inEgypt(lat: number, lon: number): boolean {
+  if (lat < 21.99 || lat > 31.7 || lon < 24.95 || lon > 34.92) return false;
+  if (lat > 29.45) {   // the Rafah (31.32, 34.22) → Taba (29.49, 34.90) border line
+    const border = 34.90 + (lat - 29.49) * (34.22 - 34.90) / (31.32 - 29.49);
+    if (lon > border) return false;
+  }
+  return true;
+}
+
 /** OSM elements (from our own Overpass call, or handed over by the CI runner) → restaurants rows */
 export async function ingestOsm(rest: Rest, elements: any[]): Promise<{ places: number }> {
   const rows = [];
   for (const e of elements) {
     const t: Record<string, string> = e.tags ?? {};
     const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
-    if (!t.name || typeof lat !== "number" || typeof lon !== "number") continue;
-    const { chain, chainName } = chainOf(t);
+    if (!t.name || typeof lat !== "number" || typeof lon !== "number" || !inEgypt(lat, lon)) continue;
+    if (/[\u0590-\u05FF]/.test(`${t.name}${t["addr:street"] ?? ""}`) || /^\+?972|^\+?970|^\+?962/.test((t.phone ?? "").replace(/[\s-]/g, ""))) continue;
+    const cc = chainOf(t);
+    // a generic name («Cafe», «مطعم») is not a chain: such a place stands alone
+    const chain = cc.chain.length >= 3 && cc.chain !== "x" ? cc.chain : `${e.type[0]}${e.id}`;
+    const chainName = cc.chainName;
     const kind = t.amenity ?? "restaurant";
     const c = classify(t, kind);
     const street = [t["addr:housenumber"], t["addr:street"]].filter(Boolean).join(" ");
