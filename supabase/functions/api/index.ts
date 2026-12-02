@@ -159,27 +159,30 @@ const b64Of = async (url: string | null): Promise<{ mime: string; data: string }
   let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
   return { mime, data: btoa(bin) };
 };
-/** AI looks at the deal's photo and each candidate's photo: drop the ones showing a different product */
-async function samePhoto<T extends { image_url: string | null }>(img: string | null, pool: T[]): Promise<T[]> {
-  const withImg = pool.filter((p) => p.image_url).slice(0, 4);
-  if (!img || !withImg.length) return pool;
+/** AI looks at the deal's photo and each candidate's photo. Returns the candidates it CONFIRMED as the same item,
+ *  and the ones it said are different; candidates it couldn't look at are in neither set. */
+async function samePhoto<T extends { image_url: string | null }>(img: string | null, pool: T[]): Promise<{ same: Set<T>; diff: Set<T> }> {
+  const none = { same: new Set<T>(), diff: new Set<T>() };
+  const withImg = pool.filter((p) => p.image_url).slice(0, 6);
+  if (!img || !withImg.length) return none;
   const [target, ...imgs] = await Promise.all([b64Of(img), ...withImg.map((p) => b64Of(p.image_url))]);
-  if (!target) return pool;
+  if (!target) return none;
   const turns: Turn[] = [{ role: "user", text: "TARGET product photo:", image: target }];
   const idx: number[] = [];
   imgs.forEach((im, i) => { if (im) { idx.push(i); turns.push({ role: "user", text: `Candidate ${idx.length - 1}:`, image: im }); } });
-  if (!idx.length) return pool;
+  if (!idx.length) return none;
   turns.push({ role: "user", text: "Which candidates show the SAME product as the target (same brand, same design/label, same item)? " +
     'Reply JSON {"same":[numbers],"different":[numbers]}.' });
   const g = await gemini("You compare product photos for an Egyptian price-comparison app. Be strict: a different brand, " +
     "label, bottle/packaging design or product type is DIFFERENT. Color variants of the same model count as same.", turns,
     { json: true, maxTokens: 80, temperature: 0 });
-  if (!g) return pool;
+  if (!g) return none;
   try {
-    const diff = new Set<number>((JSON.parse(g.text).different ?? []).map(Number));
-    const bad = new Set(idx.filter((_, k) => diff.has(k)).map((i) => withImg[i]));
-    return pool.filter((p) => !bad.has(p));
-  } catch { return pool; }
+    const o = JSON.parse(g.text);
+    const s = new Set<number>((o.same ?? []).map(Number)), d = new Set<number>((o.different ?? []).map(Number));
+    return { same: new Set(idx.filter((_, k) => s.has(k) && !d.has(k)).map((i) => withImg[i])),
+      diff: new Set(idx.filter((_, k) => !s.has(k) || d.has(k)).map((i) => withImg[i])) };
+  } catch { return none; }
 }
 
 async function sameProduct<T extends { title: string; price: number }>(title: string, price: number, pool: T[]): Promise<T[]> {
@@ -258,7 +261,7 @@ async function verify(dealId: string) {
   if (!d) return { error: "العرض ده مبقاش موجود" };
   const price = Number(d.current_price);
   const cached = (await rest("GET", `deal_verdicts?select=result,created_at&deal_id=eq.${enc(dealId)}&price=eq.${price}`))[0];
-  if (cached && cached.result?.v === 3 && cached.result?.code !== "insufficient" && Array.isArray(cached.result?.offers) && Array.isArray(cached.result?.web) &&
+  if (cached && cached.result?.v === 4 && cached.result?.code !== "insufficient" && Array.isArray(cached.result?.offers) && Array.isArray(cached.result?.web) &&
       (cached.result.offers.length > 1 || cached.result.web.length > 0) && Date.now() - Date.parse(cached.created_at) < 12 * 3600_000) return cached.result;
 
   const hist: { current_price: string; original_price: string | null; checked_at: string }[] =
@@ -295,7 +298,11 @@ async function verify(dealId: string) {
     p.price > price * 0.4 && p.price < price * 2.5);
   // 1c) the AI double-checks the titles, then compares the photos
   let matches = await within(sameProduct(d.title, price, pool.slice(0, 30)), 6000, pool);
-  matches = await within(samePhoto(d.image_url, matches), 7000, matches);
+  // the photo decides: a candidate stays only if the AI saw the same item in its photo, or — when no photo could be
+  // compared — its title carries both the brand and the exact model code. A photo judged different is always out.
+  const ph = await within(samePhoto(d.image_url, matches), 8000, { same: new Set<any>(), diff: new Set<any>() });
+  const strongText = (p: { title: string }) => ident.brand.length > 0 && codes.length > 0 && sameIdentity(ident, p.title) && sameModel(codes, p.title);
+  matches = matches.filter((p) => !ph.diff.has(p) && (ph.same.has(p) || strongText(p)));
   const cheapest = matches.length ? matches.reduce((a, b) => (b.price < a.price ? b : a)) : null;
   const cheaper: any = cheapest && cheapest.price < price * 0.97
     ? { id: cheapest.id ?? null, store_id: cheapest.store, title: cheapest.title, url: cheapest.url, current_price: cheapest.price, image_url: cheapest.image_url } : null;
@@ -364,7 +371,7 @@ async function verify(dealId: string) {
   // only the exact same product is ever listed — "something similar" is never shown as a comparison
   const webList: { store: string; title: string; price: number; url: string }[] = [];
   const saving = !cheaper && others.length ? Math.max(0, Math.round(Math.max(...others.map((o) => o.price)) - price)) : 0;
-  const result = { v: 3, verdict, code, score, explanation: g?.text ?? fallback, ai: !!g, model: g?.model ?? null, facts, offers, saving, web: webList,
+  const result = { v: 4, verdict, code, score, explanation: g?.text ?? fallback, ai: !!g, model: g?.model ?? null, facts, offers, saving, web: webList,
     history: hist.slice(-60).map((h) => ({ at: h.checked_at, price: Number(h.current_price) })),
     cheaper: cheaper ? { id: cheaper.id, store: cheaper.store_id, title: cheaper.title, url: cheaper.url, price: Number(cheaper.current_price), image_url: cheaper.image_url } : null };
   await rest("POST", "deal_verdicts", [{ deal_id: dealId, price, result }], "return=minimal,resolution=merge-duplicates").catch(() => {});

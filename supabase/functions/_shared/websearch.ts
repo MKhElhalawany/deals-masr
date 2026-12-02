@@ -43,9 +43,15 @@ async function viaGemini(product: string, price: number): Promise<WebOffer[]> {
   lastRaw = g.text.slice(0, 300) + " [" + g.model + "]";
   try {
     const arr = JSON.parse(g.text.slice(g.text.indexOf("["), g.text.lastIndexOf("]") + 1));
-    return (Array.isArray(arr) ? arr : []).map((o: any) => ({ store: String(o.store ?? host(String(o.url))).slice(0, 40),
-      title: String(o.title ?? product).slice(0, 200), url: String(o.url ?? ""), price: Number(o.price), image_url: null }))
-      .filter((o) => o.url.startsWith("https://") && o.price > 0 && !/vertexaisearch|google\./.test(host(o.url)));
+    const urls = (Array.isArray(arr) ? arr : []).map((o: any) => ({ store: String(o.store ?? host(String(o.url))).slice(0, 40), url: String(o.url ?? "") }))
+      .filter((o) => o.url.startsWith("https://") && !/vertexaisearch|google\./.test(host(o.url))).slice(0, 8);
+    // the AI only points at pages — the title, photo and price must come from the page itself (never from the AI or our own title)
+    const out: WebOffer[] = [];
+    await Promise.all(urls.map(async (o) => {
+      const p = await Promise.race([pagePrice(o.url).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3500))]);
+      if (p && p.title) out.push({ store: o.store, title: p.title.slice(0, 200), url: o.url, price: p.price, image_url: p.image });
+    }));
+    return out;
   } catch { return []; }
 }
 
@@ -132,7 +138,7 @@ async function viaSearch(product: string, ref = 0): Promise<WebOffer[]> {
     if (seen.has(h.url) || (!h.shop && /google\.|youtube|facebook|wikipedia|tiktok|instagram/.test(host(h.url)))) return;
     seen.add(h.url);
     // the price the shop's page itself publishes (structured product data) is the reliable one → try it first
-    let price = NaN, title = h.title ?? product, image = h.image ?? null;
+    let price = NaN, title = h.title ?? "", image = h.image ?? null;   // a real title from the result/page, never our own
     if (egypt(h.url)) {
       const p = await Promise.race([pagePrice(h.url).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 3500))]);
       if (p) { price = p.price; title = p.title || title; image = p.image ?? image; }
@@ -140,7 +146,7 @@ async function viaSearch(product: string, ref = 0): Promise<WebOffer[]> {
     if (!(price > 0)) price = h.price && h.price > 0 ? h.price : snippetPrice(`${h.title} ${h.text}`);
     // Google Shopping results for Egypt are priced in EGP; the shop's name comes with them
     if (ref > 0 && (price < ref * 0.35 || price > ref * 3)) return;   // an accessory, an instalment or another currency
-    if (price > 0 && (h.shop || egypt(h.url) || /EGP|ج\.?\s?م|جنيه/.test(h.text))) out.push({ store: (h.source || host(h.url)).slice(0, 40), title: title.slice(0, 200), url: h.url, price, image_url: image });
+    if (price > 0 && title.length >= 4 && (h.shop || egypt(h.url) || /EGP|ج\.?\s?م|جنيه/.test(h.text))) out.push({ store: (h.source || host(h.url)).slice(0, 40), title: title.slice(0, 200), url: h.url, price, image_url: image });
   }));
   return out;
 }
