@@ -87,8 +87,13 @@ export async function runOsm(rest: Rest, tile: number): Promise<Record<string, u
     if (r?.ok) { data = await r.json().catch(() => null); if (data?.elements) break; }
   }
   if (!data?.elements) return { error: "overpass unavailable", tried };
+  return { tile, ...(await ingestOsm(rest, data.elements)) };
+}
+
+/** OSM elements (from our own Overpass call, or handed over by the CI runner) → restaurants rows */
+export async function ingestOsm(rest: Rest, elements: any[]): Promise<{ places: number }> {
   const rows = [];
-  for (const e of data.elements as any[]) {
+  for (const e of elements) {
     const t: Record<string, string> = e.tags ?? {};
     const lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
     if (!t.name || typeof lat !== "number" || typeof lon !== "number") continue;
@@ -109,5 +114,5 @@ export async function runOsm(rest: Rest, tile: number): Promise<Record<string, u
   }
   for (let i = 0; i < rows.length; i += 500)
     await rest("POST", "restaurants", rows.slice(i, i + 500), "return=minimal,resolution=merge-duplicates");
-  return { tile, places: rows.length };
+  return { places: rows.length };
 }

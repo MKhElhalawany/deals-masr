@@ -318,9 +318,31 @@ create trigger call_scan after insert or update of status on public.orders for e
         cnt = (S.sql(ref, "select count(*)::int as n, count(distinct chain)::int as c from public.restaurants") or [{}])[0]
         print(f"restaurants: {cnt.get('n')} places, {cnt.get('c')} chains")
         if (cnt.get("n") or 0) < 6000:
-            for i in range(26):
-                r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "osm", "tile": i}, timeout=160)
-                print(f"osm tile {i}: HTTP {r.status_code} {r.text[:300]}")
+            # the runner asks Overpass itself (Supabase's address is refused by the main Overpass server) and hands
+            # the places to the scan function, which classifies and stores them
+            tiles = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "osm_tiles"}, timeout=60).json()["tiles"]
+            ua = {"User-Agent": "Lo2ta-deals-app/1.0 (restaurants directory; github.com/MKhElhalawany/deals-masr)"}
+            for i, t in enumerate(tiles):
+                q = f'[out:json][timeout:170];nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"]({t[0]},{t[1]},{t[2]},{t[3]});out center tags;'
+                els, tried = None, []
+                for host in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+                             "https://maps.mail.ru/osm/tools/overpass/api/interpreter"):
+                    try:
+                        o = httpx.post(host, data={"data": q}, headers=ua, timeout=190)
+                        tried.append(f"{host.split('/')[2]} {o.status_code}")
+                        if o.status_code == 200:
+                            els = o.json().get("elements"); break
+                    except Exception as e:
+                        tried.append(f"{host.split('/')[2]} {type(e).__name__}")
+                if els is None:
+                    print(f"osm tile {i}: overpass failed ({', '.join(tried)})"); continue
+                stored = 0
+                for k in range(0, len(els), 3000):
+                    r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret},
+                               json={"job": "osm_ingest", "elements": els[k:k + 3000]}, timeout=120)
+                    stored += (r.json() or {}).get("places", 0) if r.status_code == 200 else 0
+                print(f"osm tile {i}: {len(els)} from overpass, {stored} stored ({tried[-1]})")
+                time.sleep(2)
             top = S.sql(ref, "select grp, count(*)::int as n from public.restaurants group by 1 order by 2 desc") or []
             print("restaurant groups:", ", ".join(f"{t['grp']} {t['n']}" for t in top))
     except Exception as e:
