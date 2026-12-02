@@ -207,11 +207,15 @@ fun RestaurantChainScreen(chain: String, name: String, onBack: () -> Unit) {
     var branches by remember { mutableStateOf<List<DealsRepository.RBranch>?>(null) }
     var info by remember { mutableStateOf<DealsRepository.RInfo?>(null) }
     var posts by remember { mutableStateOf<List<DealsRepository.TgPost>>(emptyList()) }
+    var menu by remember { mutableStateOf<DealsRepository.RMenu?>(null) }
+    var menuLoading by remember { mutableStateOf(true) }
+    var menuSection by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(chain) {
         loc = Where.now(ctx)
         branches = runCatching { c.deals.restaurantBranches(chain, loc?.first, loc?.second) }.getOrDefault(emptyList())
     }
     LaunchedEffect(name) { info = runCatching { c.deals.restaurantInfo(name) }.getOrNull() }
+    LaunchedEffect(name) { menu = runCatching { c.deals.restaurantMenu(name) }.getOrNull(); menuLoading = false }
     LaunchedEffect(name) { posts = runCatching { c.deals.crazyPosts(keywords = listOf(name)) }.getOrDefault(emptyList()) }
     fun dial(n: String) = runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + n.filter { it.isDigit() || it == '+' }))) }
     fun map(b: DealsRepository.RBranch) = runCatching {
@@ -231,6 +235,53 @@ fun RestaurantChainScreen(chain: String, name: String, onBack: () -> Unit) {
                     hot?.let { Button(onClick = { dial(it) }) { Text("📞 الخط الساخن $it") } }
                     if (hot == null && firstPhone != null) Button(onClick = { dial(firstPhone) }) { Text("📞 اتصل") }
                     branches?.firstOrNull()?.let { b -> OutlinedButton(onClick = { map(b) }) { Text(if (loc != null) "📍 أقرب فرع" else "📍 على الخريطة") } }
+                }
+            }
+            // ── the menu: dishes and prices (read from a page on the web, source + date always shown)
+            item { Text("🍽️ المنيو والأسعار", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+            val m = menu
+            when {
+                menuLoading -> item {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("بندوّر على المنيو بالأسعار…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                m == null || m.items.isEmpty() -> item {
+                    Text("مالقيناش منيو بالأسعار للمطعم ده على النت — شوف اللينكات تحت أو كلّمهم.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                else -> {
+                    val sections = m.items.map { it.section.ifBlank { "أصناف" } }.distinct()
+                    if (sections.size > 1) item {
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            item { FilterChip(menuSection == null, { menuSection = null }, label = { Text("الكل (${m.items.size})") }) }
+                            items(sections) { sct -> FilterChip(menuSection == sct, { menuSection = if (menuSection == sct) null else sct }, label = { Text(sct) }) }
+                        }
+                    }
+                    val shown = m.items.filter { menuSection == null || it.section.ifBlank { "أصناف" } == menuSection }
+                    shown.groupBy { it.section.ifBlank { "أصناف" } }.forEach { (sct, list) ->
+                        item(key = "ms_$sct") { Text(sct, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary) }
+                        items(list.size, key = { i -> "mi_${sct}_$i" }) { i ->
+                            val it = list[i]
+                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(it.name, style = MaterialTheme.typography.bodyMedium)
+                                    if (it.note.isNotBlank()) Text(it.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(com.dealsmasr.app.core.Money.egp(it.price), fontWeight = FontWeight.Bold, color = Color(0xFFE9B949))
+                            }
+                        }
+                    }
+                    item {
+                        val host = m.source?.let { Uri.parse(it).host?.removePrefix("www.") }
+                        Text("الأسعار زي ما هي مكتوبة على ${host ?: "النت"}" +
+                            (if (m.at > 0) " (اتقرت ${java.text.SimpleDateFormat("d/M", java.util.Locale("ar")).format(java.util.Date(m.at * 1000))})" else "") +
+                            " — ممكن تكون اتغيرت، اتأكد من المطعم قبل ما تطلب.",
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.then(if (m.source != null) Modifier.padding(top = 4.dp) else Modifier))
+                        m.source?.let { src -> androidx.compose.material3.TextButton(onClick = { openUrl(ctx, src) }) { Text("افتح المصدر ←") } }
+                    }
                 }
             }
             if (posts.isNotEmpty()) {

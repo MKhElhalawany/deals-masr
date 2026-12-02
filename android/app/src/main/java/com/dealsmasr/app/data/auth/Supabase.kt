@@ -86,6 +86,7 @@ class SessionStore(context: Context, private val json: Json) {
 class Supabase(private val store: SessionStore, private val json: Json) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+    private val slowHttp = http.newBuilder().readTimeout(80, TimeUnit.SECONDS).build()   // AI work that takes a while (menus)
     private val jsonType = "application/json".toMediaType()
     private val refreshLock = Mutex()
 
@@ -95,7 +96,7 @@ class Supabase(private val store: SessionStore, private val json: Json) {
     private fun setSession(s: Session?) { store.save(s); _session.value = s }
 
     // ───────────── low level
-    private suspend fun call(method: String, path: String, body: String?, token: String?, prefer: String? = null): String =
+    private suspend fun call(method: String, path: String, body: String?, token: String?, prefer: String? = null, slow: Boolean = false): String =
         withContext(Dispatchers.IO) {
             if (!SupabaseConfig.configured) throw SupabaseException(0, "التطبيق لسه مش متوصل بقاعدة البيانات")
             val req = Request.Builder().url(SupabaseConfig.url + path)
@@ -105,7 +106,7 @@ class Supabase(private val store: SessionStore, private val json: Json) {
                 .method(method, body?.toRequestBody(jsonType))
                 .build()
             try {
-                http.newCall(req).execute().use { r ->
+                (if (slow) slowHttp else http).newCall(req).execute().use { r ->
                     val text = r.body?.string().orEmpty()
                     if (!r.isSuccessful) throw SupabaseException(r.code, errorMessage(text, r.code))
                     text
@@ -217,6 +218,7 @@ class Supabase(private val store: SessionStore, private val json: Json) {
     // ───────────── PostgREST
     /** Calls one of our Edge Functions as the signed-in user. */
     suspend fun fn(name: String, body: JsonObject): String = call("POST", "/functions/v1/$name", body.toString(), token())
+    suspend fun fnSlow(name: String, body: JsonObject): String = call("POST", "/functions/v1/$name", body.toString(), token(), slow = true)
 
     suspend fun select(table: String, query: String): String = call("GET", "/rest/v1/$table?$query", null, token())
 

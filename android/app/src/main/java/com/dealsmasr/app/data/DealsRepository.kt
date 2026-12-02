@@ -390,6 +390,16 @@ class DealsRepository(
             })
     }
 
+    data class MenuItem(val section: String, val name: String, val price: Double, val note: String)
+    data class RMenu(val items: List<MenuItem>, val source: String?, val sourceTitle: String?, val at: Long)
+
+    suspend fun restaurantMenu(name: String): RMenu {
+        val o = json.parseToJsonElement(supabase.fnSlow("api", buildJsonObject { put("action", "restaurant_menu"); put("name", name) })).jsonObject
+        return RMenu((o["items"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
+            (e as? JsonObject)?.let { x -> x.num("price")?.let { p -> MenuItem(x.str("section").orEmpty(), x.str("name").orEmpty(), p, x.str("note").orEmpty()) } }
+        }, o.str("source"), o.str("source_title"), epoch(o.str("at")))
+    }
+
     /** Health of the server worker per store (admin screen). */
     suspend fun marketplaces(): List<MarketplaceDto> =
         rows(supabase.select("scraper_status", "select=store,ok,message,last_run&order=store.asc")).map {
