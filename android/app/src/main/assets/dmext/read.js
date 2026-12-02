@@ -1,4 +1,4 @@
-// Reads SHEIN's page for عروض مصر (never changes it). Shared by both in-app browsers.
+// Reads SHEIN's page for لُقطة (never changes it). Shared by both in-app browsers.
 // __dmRead(): product / price / chosen options as JSON text.  __dmPick(): presses SHEIN's «انقر للشراء» or shows the sizes.
 function __dmRead0(){
 return (function(){

@@ -90,7 +90,7 @@ const val APP_LINK = "https://github.com/MKhElhalawany/deals-masr/releases/lates
 
 fun shareText(ctx: Context, text: String) {
     val i = Intent(Intent.ACTION_SEND).setType("text/plain")
-        .putExtra(Intent.EXTRA_TEXT, "$text\n\n🔥 لقيته على «عروض مصر» — كل خصومات مصر في مكان واحد:\n$APP_LINK")
+        .putExtra(Intent.EXTRA_TEXT, "$text\n\n🔥 لقيته على «لُقطة» — أكبر خصومات مصر + شي إن لحد بابك:\n$APP_LINK")
     ctx.startActivity(Intent.createChooser(i, "مشاركة").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
 

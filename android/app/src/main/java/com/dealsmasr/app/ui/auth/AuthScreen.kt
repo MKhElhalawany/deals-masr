@@ -125,7 +125,7 @@ fun AuthScreen(notConfigured: Boolean) {
             Icon(androidx.compose.ui.res.painterResource(com.dealsmasr.app.R.drawable.ic_launcher_foreground), null, tint = Color.Unspecified, modifier = Modifier.size(96.dp).pointerInput(Unit) {
                 detectTapGestures(onLongPress = { mode = Mode.OWNER; codeSent = false; code = ""; error = null; info = null })
             })
-            Text("عروض مصر", color = com.dealsmasr.app.ui.theme.GoldLight, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+            Text("لُقطة", color = com.dealsmasr.app.ui.theme.GoldLight, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
             Text("كل خصومات أمازون ونون وتاون تيم في مكان واحد + SHEIN لحد باب البيت", color = Color.White.copy(alpha = 0.9f),
                 textAlign = TextAlign.Center)
             Card(shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {

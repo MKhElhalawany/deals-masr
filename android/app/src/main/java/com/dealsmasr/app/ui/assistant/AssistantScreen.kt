@@ -71,7 +71,7 @@ private val SUGGESTIONS = listOf(
 fun AssistantScreen(onProduct: (String) -> Unit, onShein: (String) -> Unit = {}) {
     val c = (LocalContext.current.applicationContext as DealsApp).container
     val scope = rememberCoroutineScope()
-    val msgs = remember { mutableStateListOf(Msg(false, "أهلاً! أنا مساعد عروض مصر 👋\nقولي بتدور على إيه وميزانيتك كام، وأنا أرشحلك من العروض الحقيقية على أمازون ونون وتاون تيم، وأجاوبك على أي سؤال عن المنتجات والمقاسات والمواصفات.")) }
+    val msgs = remember { mutableStateListOf(Msg(false, "أهلاً! أنا مساعد لُقطة 👋\nقولي بتدور على إيه وميزانيتك كام، وأنا أرشحلك من العروض الحقيقية على أمازون ونون وتاون تيم، وأجاوبك على أي سؤال عن المنتجات والمقاسات والمواصفات.")) }
     var input by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val list = rememberLazyListState()

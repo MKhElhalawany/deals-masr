@@ -114,9 +114,9 @@ fun AppSplash(onDone: () -> Unit) {
                     Modifier.size(150.dp).graphicsLayer { scaleX = logo.value; scaleY = logo.value })
             }
             Spacer(Modifier.height(4.dp))
-            Text("عروض مصر", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black,
+            Text("لُقطة", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black,
                 modifier = Modifier.graphicsLayer { alpha = text.value; translationY = (1f - text.value) * 18.dp.toPx() })
-            Text("كل خصومات مصر في مكان واحد", color = GoldLight, style = MaterialTheme.typography.bodyMedium,
+            Text("أكبر خصومات مصر + شي إن لحد بابك", color = GoldLight, style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.graphicsLayer { alpha = text.value })
         }
     }

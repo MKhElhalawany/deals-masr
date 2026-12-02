@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#FFFAF7F1</color>
+    <color name="bg">#FF09080F</color>   <!-- the opening animation is dark in both themes: no white flash -->
     <color name="brand">#FF0E1B3D</color>
     <color name="ic_bg">#FF3B2FC9</color>
     <color name="gold">#FFC8A45D</color>

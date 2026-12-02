@@ -15,7 +15,7 @@ import com.dealsmasr.app.R
 
 /**
  * SHEIN Saudi in the phone's real Chrome (Custom Tab): full speed, SHEIN's own search, photo search and camera work
- * exactly like in Chrome. A button in its toolbar ("اطلب من عروض مصر") sends the product the user is looking at back
+ * exactly like in Chrome. A button in its toolbar ("اطلب من لُقطة") sends the product the user is looking at back
  * to our app, which prices it in EGP and takes the order.
  */
 object SheinTabs {
@@ -47,7 +47,7 @@ object SheinTabs {
             .setDefaultColorSchemeParams(colors)
             .setShowTitle(true)
             .setUrlBarHidingEnabled(true)
-            .setActionButton(icon(ctx), "اطلب بالجنيه من عروض مصر", back, true)
+            .setActionButton(icon(ctx), "اطلب بالجنيه من لُقطة", back, true)
             .addMenuItem("🛍️ احسب السعر بالجنيه واطلب", back)
             .build()
         tab.intent.setPackage(pkg)

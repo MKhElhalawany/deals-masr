@@ -160,7 +160,7 @@ fun HomeScreen(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(androidx.compose.ui.res.painterResource(com.dealsmasr.app.R.drawable.ic_launcher_foreground), null,
                             tint = androidx.compose.ui.graphics.Color.Unspecified, modifier = Modifier.size(40.dp))
-                        Text("عروض مصر", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black,
+                        Text("لُقطة", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black,
                             color = MaterialTheme.colorScheme.secondary.takeIf { androidx.compose.foundation.isSystemInDarkTheme() } ?: MaterialTheme.colorScheme.primary)
                     }
                 },

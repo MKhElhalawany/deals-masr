@@ -62,7 +62,7 @@ def telegram_owner_chat(ref: str) -> str:
             S.sql(ref, f"select vault.create_secret('{chat}', 'telegram_owner_chat', 'owner chat with the orders bot')")
             try:
                 httpx.post(f"https://api.telegram.org/bot{token}/sendMessage", timeout=20, json={"chat_id": chat,
-                    "text": "✅ بوت طلبات عروض مصر اشتغل. أي طلب شي إن جديد هيوصلك هنا بصورة التحويل وزراير التأكيد والرفض."})
+                    "text": "✅ بوت طلبات لُقطة اشتغل. أي طلب شي إن جديد هيوصلك هنا بصورة التحويل وزراير التأكيد والرفض."})
             except Exception:
                 pass
         elif len(chats) > 1:

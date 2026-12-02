@@ -151,7 +151,7 @@ class SheinViewModel(private val repo: SheinRepository, settings: SettingsStore)
     fun retry(item: CartItemEntity) = repo.retry(item)
 }
 
-const val SHEIN_SLOGAN = "عروض مصر بتوفرلك منتجات شي إن لحد باب بيتك · 0 جمارك · 0 مخاطرة · أسرع وقت · خصومات لحد 80%"
+const val SHEIN_SLOGAN = "لُقطة بتوفرلك منتجات شي إن لحد باب بيتك · 0 جمارك · 0 مخاطرة · أسرع وقت · خصومات لحد 80%"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

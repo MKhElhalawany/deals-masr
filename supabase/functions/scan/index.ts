@@ -471,7 +471,7 @@ async function decideToken(id: string, d: string) {
 
 async function decide(u: URL): Promise<Response> {
   const id = u.searchParams.get("id") ?? "", d = u.searchParams.get("d") ?? "", t = u.searchParams.get("t") ?? "";
-  const page = (msg: string) => new Response(`<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;text-align:center;padding:40px"><h2>${msg}</h2><p>عروض مصر</p></body></html>`,
+  const page = (msg: string) => new Response(`<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;text-align:center;padding:40px"><h2>${msg}</h2><p>لُقطة</p></body></html>`,
     { headers: { "Content-Type": "text/html; charset=utf-8" } });
   if (!/^[A-Z0-9]{6,20}$/.test(id) || !["confirm", "reject"].includes(d) || !CRON_SECRET || !sameSecret(t, await decideToken(id, d))) return page("اللينك ده مش صحيح");
   const o = (await select(`orders?select=id,status&id=eq.${id}`))[0];

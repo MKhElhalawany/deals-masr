@@ -1,4 +1,4 @@
-// Public Telegram bot "عروض مصر": anyone can start it and get the best fresh deals (daily digest + search by message).
+// Public Telegram bot "لُقطة": anyone can start it and get the best fresh deals (daily digest + search by message).
 // Separate from the owner's private orders bot. Token: TELEGRAM_DEALS_BOT_TOKEN (function secret).
 
 const APP_LINK = "https://github.com/MKhElhalawany/deals-masr/releases/latest/download/DealsMasr.apk";
@@ -34,7 +34,7 @@ async function freshDeals(rest: Rest, n: number, q?: string): Promise<any[]> {
   return await rest("GET", `deals?${f.join("&")}`).catch(() => []);
 }
 
-const footer = `\n\n📲 كل العروض + شي إن لحد باب بيتك في أبليكيشن عروض مصر:\n${APP_LINK}`;
+const footer = `\n\n📲 كل العروض + شي إن لحد باب بيتك في أبليكيشن لُقطة:\n${APP_LINK}`;
 
 /** One message from Telegram (webhook). */
 export async function dealsBotUpdate(update: any, rest: Rest) {
@@ -46,7 +46,7 @@ export async function dealsBotUpdate(update: any, rest: Rest) {
       "return=minimal,resolution=merge-duplicates").catch(() => {});
     const top = await freshDeals(rest, 5);
     await tg("sendMessage", { chat_id: chat, parse_mode: "HTML", disable_web_page_preview: true,
-      text: `أهلاً بيك في <b>عروض مصر</b> 🔥\nهبعتلك كل يوم أحسن العروض اللي نزلت جديد في أمازون ونون وجوميا.\n\n` +
+      text: `أهلاً بيك في <b>لُقطة</b> 🔥\nهبعتلك كل يوم أحسن العروض اللي نزلت جديد في أمازون ونون وجوميا.\n\n` +
         `✍️ ابعتلي اسم أي منتج (مثلاً: ايرفراير، سماعة، آيفون) وأدورلك على أرخص عرض.\n⛔ /stop لإيقاف الرسايل اليومية.` +
         (top.length ? `\n\n<b>أحسن عروض النهارده:</b>\n\n${top.map(dealLine).join("\n\n")}` : "") + footer });
     return { ok: true };
@@ -75,7 +75,7 @@ export async function dealsBotDigest(rest: Rest) {
   if (!dealsBotToken()) return { skipped: "no token" };
   const top = await freshDeals(rest, 8);
   if (!top.length) return { skipped: "no fresh deals" };
-  const text = `<b>🔥 عروض النهارده من عروض مصر</b>\n\n${top.map(dealLine).join("\n\n")}${footer}`;
+  const text = `<b>🔥 عروض النهارده من لُقطة</b>\n\n${top.map(dealLine).join("\n\n")}${footer}`;
   let sent = 0, gone = 0, from = 0;
   for (;;) {
     const subs: { chat_id: number }[] = await rest("GET", `tg_subscribers?select=chat_id&active=eq.true&order=chat_id&limit=1000&offset=${from}`).catch(() => []);

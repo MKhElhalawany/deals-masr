@@ -529,7 +529,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                         DropdownMenu(menu, { menu = false }) {
                             DropdownMenuItem({ Text("كلّمنا واتساب") }, { menu = false; openUrl(ctx, "https://wa.me/${settings?.whatsappNumber ?: "201050038728"}") },
                                 leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Chat, null, tint = Color(0xFF25D366)) })
-                            DropdownMenuItem({ Text("جروب عروض مصر") }, { menu = false; openUrl(ctx, GROUP_LINK) },
+                            DropdownMenuItem({ Text("جروب لُقطة") }, { menu = false; openUrl(ctx, GROUP_LINK) },
                                 leadingIcon = { Icon(Icons.Outlined.Groups, null, tint = Color(0xFF128C7E)) })
                             DropdownMenuItem({ Text("الصق لينك منتج / باج") }, { menu = false; pasteLink() },
                                 leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) })
@@ -539,7 +539,7 @@ fun SheinStoreScreen(initialUrl: String? = null, onCart: () -> Unit, onCheckout:
                                     ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
                                         Uri.parse(product?.url ?: SheinWeb.lastUrl)).setPackage("com.zzkko"))
                                 }.onFailure { runCatching { ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage("com.zzkko")) } }
-                                message = "في تطبيق شي إن: افتح المنتج ← مشاركة ← «عروض مصر»، وهنحسبلك السعر بالمصري هنا"
+                                message = "في تطبيق شي إن: افتح المنتج ← مشاركة ← «لُقطة»، وهنحسبلك السعر بالمصري هنا"
                             }, leadingIcon = { Icon(Icons.Outlined.ShoppingCart, null) })
                             DropdownMenuItem({ Text("دوّر بمنتجات شبه الصورة") }, { menu = false; photoSheet = true },
                                 leadingIcon = { Icon(Icons.Outlined.Image, null) })
@@ -768,7 +768,7 @@ private fun QtyButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 private fun SheinSplash() {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(INDIGO, Color(0xFF312E81)))), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("SHEIN × عروض مصر", color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineSmall)
+            Text("SHEIN × لُقطة", color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(16.dp))
             CircularProgressIndicator(color = Gold, strokeWidth = 3.dp)
             Spacer(Modifier.height(12.dp))
@@ -782,9 +782,9 @@ private fun SheinLanding(shipping: BigDecimal, onOpen: () -> Unit, onPhoto: () -
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(INDIGO, Color(0xFF3B2FC9), Color(0xFF0B0B1A))))
         .verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 26.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("SHEIN السعودية × عروض مصر", color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineSmall)
+        Text("SHEIN السعودية × لُقطة", color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
-        Text("عروض مصر بتوفرلك منتجات شي إن لحد باب بيتك · 0 جمارك · 0 مخاطرة · وبخصومات لحد 80%", color = Color.White,
+        Text("لُقطة بتوفرلك منتجات شي إن لحد باب بيتك · 0 جمارك · 0 مخاطرة · وبخصومات لحد 80%", color = Color.White,
             style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(18.dp))
         listOf(
