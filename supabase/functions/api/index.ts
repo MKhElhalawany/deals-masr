@@ -579,6 +579,20 @@ async function phoneReport(b: any, uid: string) {
   return { saved, events, added };
 }
 
+/** «احذف حسابي» (store requirement): the account and everything tied to it. Orders in progress are kept anonymous
+ *  for the shop's accounting (name / phone / address wiped). */
+async function deleteAccount(uid: string) {
+  await rest("PATCH", `orders?user_id=eq.${uid}`, { customer_name: "محذوف", customer_phone: "", address: null }, "return=minimal").catch(() => {});
+  const r = await fetch(`${URL_}/auth/v1/admin/users/${uid}`, { method: "DELETE", headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
+  if (!r.ok) {
+    // something still points at the user: detach the orders and try again
+    await rest("PATCH", `orders?user_id=eq.${uid}`, { user_id: null }, "return=minimal").catch(() => {});
+    const r2 = await fetch(`${URL_}/auth/v1/admin/users/${uid}`, { method: "DELETE", headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
+    if (!r2.ok) return { error: "مقدرناش نحذف الحساب دلوقتي — كلّمنا على واتساب وهنحذفه في خلال 48 ساعة" };
+  }
+  return { deleted: true };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   const uid = userId(req);
@@ -586,7 +600,8 @@ Deno.serve(async (req) => {
   try {
     const b = await req.json().catch(() => ({}));
     let out: unknown;
-    if (b.action === "search") out = await search(b, uid);
+    if (b.action === "delete_account") out = await deleteAccount(uid);
+    else if (b.action === "search") out = await search(b, uid);
     else if (b.action === "verify") out = await verify(String(b.deal_id ?? ""));
     else if (b.action === "chat") out = await chat(b, uid);
     else if (b.action === "status") out = { ai: geminiConfigured() };

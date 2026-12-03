@@ -1,0 +1,52 @@
+name: store-release
+# Builds the store version (package com.dealsmasr.app): an .aab for Google Play and an .apk for the Galaxy Store,
+# signed with the upload key kept in the Supabase Vault. Manual only; does not touch the APK customers update from.
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: pip install -q httpx google-auth requests
+      - id: sb
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+        run: python3 tools/supabase_setup.py
+      - id: fb
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          ANDROID_PACKAGE: com.dealsmasr.app
+        run: python3 tools/firebase_setup.py || true
+      - env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python3 tools/upload_key.py
+      - name: Build store bundle + apk
+        working-directory: android
+        env:
+          SUPABASE_URL: ${{ steps.sb.outputs.url }}
+          SUPABASE_ANON_KEY: ${{ steps.sb.outputs.key }}
+          FIREBASE_API_KEY: ${{ steps.fb.outputs.api_key }}
+          FIREBASE_APP_ID: ${{ steps.fb.outputs.app_id }}
+          FIREBASE_PROJECT_ID: ${{ steps.fb.outputs.project_id }}
+          FIREBASE_SENDER_ID: ${{ steps.fb.outputs.sender_id }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon bundleRelease assembleRelease -PapiBaseUrl="${{ vars.API_BASE_URL }}"
+      - name: Publish (not as "latest": customers keep updating from the normal APK)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/bundle/release/app-release.aab Lo2ta-GooglePlay.aab
+          cp android/app/build/outputs/apk/release/app-release.apk Lo2ta-Store.apk
+          rm -f "$RUNNER_TEMP/upload.jks"
+          TAG="store-${{ github.run_number }}"
+          gh release create "$TAG" Lo2ta-GooglePlay.aab Lo2ta-Store.apk --title "لُقطة — نسخة المتاجر ${{ github.run_number }}" \
+            --notes "Google Play: Lo2ta-GooglePlay.aab · Galaxy Store: Lo2ta-Store.apk" --prerelease --latest=false

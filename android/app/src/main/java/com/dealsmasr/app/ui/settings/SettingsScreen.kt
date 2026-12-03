@@ -85,7 +85,28 @@ fun SettingsScreen(onBack: () -> Unit, onAdminOrders: () -> Unit = {}) {
                     Text(listOfNotNull(a.email, a.profile.phone).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     if (a.profile.isAdmin) Button(onClick = onAdminOrders, modifier = Modifier.fillMaxWidth()) { Text("إدارة الطلبات (أدمن)") }
                     OutlinedButton(onClick = { scope.launch { c.auth.signOut() } }) { Text("تسجيل الخروج") }
+                    var confirmDelete by remember { mutableStateOf(false) }
+                    var deleteMsg by remember { mutableStateOf<String?>(null) }
+                    androidx.compose.material3.TextButton(onClick = { confirmDelete = true }) {
+                        Text("احذف حسابي", color = MaterialTheme.colorScheme.error)
+                    }
+                    deleteMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    if (confirmDelete) androidx.compose.material3.AlertDialog(onDismissRequest = { confirmDelete = false },
+                        title = { Text("تحذف حسابك؟") },
+                        text = { Text("هنمسح حسابك ومفضلتك وتنبيهاتك وتصويتك، وهنشيل اسمك وموبايلك وعنوانك من الطلبات القديمة. مش هينفع نرجّعه.") },
+                        confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                            confirmDelete = false
+                            scope.launch {
+                                val err = runCatching { c.deals.deleteAccount() }.getOrElse { "مقدرناش نوصل للسيرفر، جرّب تاني" }
+                                if (err == null) c.auth.signOut() else deleteMsg = err
+                            }
+                        }) { Text("احذف نهائياً", color = MaterialTheme.colorScheme.error) } },
+                        dismissButton = { androidx.compose.material3.TextButton(onClick = { confirmDelete = false }) { Text("لأ") } })
                 }
+            }
+            Section("الخصوصية") {
+                OutlinedButton(onClick = { com.dealsmasr.app.ui.product.openUrl(ctx, "https://github.com/MKhElhalawany/deals-masr/blob/main/PRIVACY.md") },
+                    modifier = Modifier.fillMaxWidth()) { Text("سياسة الخصوصية") }
             }
             Section("👥 ادعي صحابك") {
                 Text("كل ما صحابك يستخدموا لُقطة، العروض اللي بيشاركوها والتصويت بيبقى أحسن للكل.", style = MaterialTheme.typography.bodySmall)

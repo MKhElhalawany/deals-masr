@@ -14,8 +14,8 @@ android {
         applicationId = "com.dealsmasr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 62
-        versionName = "6.6.1"
+        versionCode = 63
+        versionName = "6.6.2"
         val apiBaseUrl = (project.findProperty("apiBaseUrl") as String?).orEmpty()
         buildConfigField("String", "DEFAULT_API_URL", "\"$apiBaseUrl\"")
         // Supabase project URL + public anon/publishable key (not secret; data is protected by RLS).
@@ -40,6 +40,15 @@ android {
         }
     }
 
+    // store upload key: only on the store-release workflow (file + password from the Supabase Vault, never in the repo)
+    System.getenv("UPLOAD_KEYSTORE")?.takeIf { file(it).exists() }?.let { ks ->
+        signingConfigs.create("upload") {
+            storeFile = file(ks)
+            storePassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("UPLOAD_KEY_ALIAS")
+            keyPassword = System.getenv("UPLOAD_KEYSTORE_PASSWORD")
+        }
+    }
     buildTypes {
         debug {
             signingConfig = signingConfigs.getByName("debug")
@@ -50,8 +59,10 @@ android {
             manifestPlaceholders["cleartext"] = "true"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            signingConfigs.findByName("upload")?.let { signingConfig = it }
+            // no code shrinking yet: the app relies on reflection (serialization, GeckoView); same code as the tested APK
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             manifestPlaceholders["cleartext"] = "false"
         }

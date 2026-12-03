@@ -356,6 +356,12 @@ class DealsRepository(
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
 
+    /** «احذف حسابي»: the server deletes the account and its data; returns an error message or null */
+    suspend fun deleteAccount(): String? {
+        val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "delete_account") })).jsonObject
+        return o.str("error")
+    }
+
     // ───────── community: customers share deals (owner approves) and vote 🔥
     suspend fun submitDeal(url: String, note: String, price: Double?) {
         supabase.insert("deal_submissions", buildJsonObject {

@@ -99,7 +99,7 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
             title = { Text("العروض") },
             navigationIcon = { IconButton(onClick = onMenu) { Icon(androidx.compose.material.icons.Icons.Outlined.Menu, "الأقسام") } },
             actions = {
-                IconButton(onClick = { shareDeal = true }) { Icon(androidx.compose.material.icons.Icons.Outlined.AddCircle, "شاركنا عرض") }
+                IconButton(onClick = { shareDeal = true }) { Icon(androidx.compose.material.icons.Icons.Outlined.Add, "شاركنا عرض") }
                 Box {
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "ترتيب") }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {

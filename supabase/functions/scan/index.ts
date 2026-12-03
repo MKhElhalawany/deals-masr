@@ -12,6 +12,7 @@ import { webOffers } from "../_shared/websearch.ts";
 import * as WS from "../_shared/websearch.ts";
 import { aiErrors } from "../_shared/gemini.ts";
 import { parseTelegram } from "./telegram.ts";
+import { PRIVACY_HTML } from "./privacy.ts";
 import { ingestBrowserPages, runRestaurantOffers, runShoppingOffers } from "./restoffers.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
@@ -543,6 +544,8 @@ async function decide(u: URL): Promise<Response> {
 
 Deno.serve(async (req) => {
   { const u = new URL(req.url); if (req.method === "GET" && u.searchParams.get("job") === "decide") return await decide(u); }
+  { const u = new URL(req.url); if (req.method === "GET" && u.searchParams.get("job") === "privacy")
+      return new Response(PRIVACY_HTML, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=3600" } }); }
   // public deals bot (Telegram webhook): Telegram sends our secret in a header we set when registering the webhook
   { const u = new URL(req.url);
     if (req.method === "POST" && u.searchParams.get("job") === "tgbot") {
