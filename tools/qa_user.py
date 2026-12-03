@@ -25,10 +25,11 @@ def main():
         httpx.post(f"{url}/auth/v1/admin/users", headers=h, json={"email": EMAIL, "password": pw, "email_confirm": True,
                    "user_metadata": {"full_name": "QA bot"}}, timeout=30).raise_for_status()
     top = httpx.get(f"{url}/rest/v1/deals?select=id&active=eq.true&order=deal_pct.desc.nullslast&limit=1",
-                    headers={"apikey": anon, "Authorization": f"Bearer {anon}"}, timeout=30).json()
+                    headers=h, timeout=30).json()
+    top = top if isinstance(top, list) else []
     print(f"::add-mask::{pw}")
     with open(os.environ["GITHUB_ENV"], "a") as f:
-        f.write(f"QA_EMAIL={EMAIL}\nQA_PW={pw}\nQA_DEAL={(top[0]['id'] if top else '')}\nSUPABASE_URL={url}\nSUPABASE_ANON_KEY={anon}\n")
+        f.write(f"QA_EMAIL={EMAIL}\nQA_PW={pw}\nQA_DEAL={(top[0].get('id', '') if top else '')}\nSUPABASE_URL={url}\nSUPABASE_ANON_KEY={anon}\n")
     print("QA account ready")
 
 

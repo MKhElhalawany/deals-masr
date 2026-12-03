@@ -377,14 +377,17 @@ class DealsRepository(
             put("url", url.trim()); if (note.isNotBlank()) put("note", note.trim().take(400)); price?.let { put("price", it) }
         })
     }
-    /** (votes, did I vote) */
-    suspend fun dealHeat(dealId: String): Pair<Int, Boolean> {
+    /** reactions on a deal: count per reaction (fire / love / wow / rose) and mine (or null) */
+    data class Reactions(val by: Map<String, Int>, val mine: String?)
+    suspend fun reactions(dealId: String): Reactions {
         val o = json.parseToJsonElement(supabase.rpcWith("deal_heat", buildJsonObject { put("p_deal", dealId) })).jsonObject
-        return ((o["votes"] as? JsonPrimitive)?.intOrNull ?: 0) to ((o["mine"] as? JsonPrimitive)?.booleanOrNull == true)
+        val by = (o["by"] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.intOrNull ?: 0 }.orEmpty()
+        return Reactions(by, (o["mine"] as? JsonPrimitive)?.contentOrNull)
     }
-    suspend fun vote(dealId: String, on: Boolean) {
-        if (on) supabase.insert("deal_votes", buildJsonObject { put("deal_id", dealId) })
-        else supabase.delete("deal_votes", "deal_id=eq.${enc(dealId)}")
+    /** set my reaction (null = remove it) */
+    suspend fun react(dealId: String, reaction: String?) {
+        supabase.delete("deal_votes", "deal_id=eq.${enc(dealId)}")
+        if (reaction != null) supabase.insert("deal_votes", buildJsonObject { put("deal_id", dealId); put("reaction", reaction) })
     }
 
     // ───────── restaurant offers (read only from each restaurant's official website)

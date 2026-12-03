@@ -259,22 +259,35 @@ fun FavoritesScreen(onBack: () -> Unit, onProduct: (String) -> Unit) {
 }
 
 
-/** 🔥 community vote: "عرض نار" — one per customer. */
+/** Reactions on a deal: 🔥 نار · ❤️ حبيته · 😮 واو · 🌹 وردة — one per customer, tap again to remove. */
+private val REACTIONS = listOf("fire" to "🔥", "love" to "❤️", "wow" to "😮", "rose" to "🌹")
+
 @Composable
 private fun HeatButton(id: String) {
     val c = appContainer()
     val scope = rememberCoroutineScope()
-    var heat by remember(id) { mutableStateOf<Pair<Int, Boolean>?>(null) }
-    LaunchedEffect(id) { heat = runCatching { c.deals.dealHeat(id) }.getOrNull() }
-    val h = heat ?: return
-    val (n, mine) = h
-    androidx.compose.material3.FilledTonalButton(onClick = {
-        heat = (if (mine) n - 1 else n + 1) to !mine
-        scope.launch { runCatching { c.deals.vote(id, !mine) }.onFailure { heat = h } }
-    }, colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
-        containerColor = if (mine) Color(0xFFFF5A3C) else MaterialTheme.colorScheme.surfaceVariant)) {
-        Text(if (mine) "🔥 عرض نار · $n" else "🔥 عرض نار؟ صوّت" + if (n > 0) " · $n" else "",
-            color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+    var r by remember(id) { mutableStateOf<com.dealsmasr.app.data.DealsRepository.Reactions?>(null) }
+    LaunchedEffect(id) { r = runCatching { c.deals.reactions(id) }.getOrNull() }
+    val cur = r ?: return
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        REACTIONS.forEach { (key, emoji) ->
+            val mine = cur.mine == key
+            val n = cur.by[key] ?: 0
+            Surface(onClick = {
+                val next = if (mine) null else key
+                val by = cur.by.toMutableMap()
+                cur.mine?.let { by[it] = ((by[it] ?: 1) - 1).coerceAtLeast(0) }
+                next?.let { by[it] = (by[it] ?: 0) + 1 }
+                val before = cur
+                r = com.dealsmasr.app.data.DealsRepository.Reactions(by, next)
+                scope.launch { runCatching { c.deals.react(id, next) }.onFailure { r = before } }
+            }, shape = RoundedCornerShape(50),
+                color = if (mine) Color(0x33E9B949) else MaterialTheme.colorScheme.surfaceVariant,
+                border = if (mine) androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFE9B949)) else null) {
+                Text(if (n > 0) "$emoji $n" else emoji, Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.titleMedium)
+            }
+        }
     }
 }
 
