@@ -226,7 +226,7 @@ export async function runRestaurantOffers(rest: Rest, n = 2): Promise<Record<str
       // offers the site no longer shows are switched off (only after a full, successful read)
       if (!aiBusy && got.length > 0) {   // never switch off what the browser reader found when this plain read saw no prices
         const keep = [...found.keys()];
-        await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(b.brand)}&via=eq.site&active=eq.true` +
+        await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(b.brand)}&via=eq.site&active=eq.true&seen_at=lt.${encodeURIComponent(new Date(Date.now() - 48 * 3600_000).toISOString())}` +
           (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
       }
       patch.last_result = `${pages.length} pages, ${read} read, ${blocked} not readable (robots/missing), ${got.length} with prices${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
@@ -317,7 +317,7 @@ export async function ingestBrowserPages(rest: Rest, brand: string, pages: any[]
   if (found.size) await rest("POST", "restaurant_offers", [...found.values()], "return=minimal,resolution=merge-duplicates");
   if (!aiBusy && (ok.length || banners)) {
     const keep = [...found.keys()];
-    await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(brand)}&via=eq.site&active=eq.true` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
+    await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(brand)}&via=eq.site&active=eq.true&seen_at=lt.${encodeURIComponent(new Date(Date.now() - 48 * 3600_000).toISOString())}` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
   }
   const icon = (pages ?? []).map((p) => p?.icon).find((x) => typeof x === "string" && x.startsWith("https://"));
   if (icon) await rest("PATCH", `restaurant_brands?brand=eq.${encodeURIComponent(brand)}`, { logo: icon });
