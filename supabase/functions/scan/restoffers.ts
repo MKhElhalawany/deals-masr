@@ -332,14 +332,19 @@ export async function runShoppingOffers(rest: Rest, k = 4): Promise<Record<strin
   const start = Math.floor(Date.now() / (6 * 3600_000)) * k % SHOP_QUERIES.length;
   const qs = Array.from({ length: k }, (_, i) => SHOP_QUERIES[(start + i) % SHOP_QUERIES.length]);
   const items: any[] = [];
+  const dbg: string[] = [];
   for (const q of qs) {
-    const r = await fetch("https://google.serper.dev/shopping", { method: "POST", signal: AbortSignal.timeout(10000),
-      headers: { "X-API-KEY": key, "Content-Type": "application/json" }, body: JSON.stringify({ q, gl: "eg", hl: "ar", num: 40 }) })
-      .then((x) => x.ok ? x.json() : null).catch(() => null);
-    for (const it of r?.shopping ?? []) if (it?.title && it?.link && it?.source) items.push(it);
+    // Google Shopping (Egypt) + the product ads / popular products block of the normal search page
+    const [shop, web] = await Promise.all(["shopping", "search"].map((ep) => fetch(`https://google.serper.dev/${ep}`, { method: "POST",
+      signal: AbortSignal.timeout(10000), headers: { "X-API-KEY": key, "Content-Type": "application/json" },
+      body: JSON.stringify({ q, gl: "eg", hl: "ar", location: "Cairo, Cairo Governorate, Egypt", num: 40 }) })
+      .then(async (x) => x.ok ? x.json() : { _err: `${x.status} ${(await x.text()).slice(0, 80)}` }).catch((e) => ({ _err: String(e).slice(0, 60) }))));
+    const fromWeb = [...(web?.shopping ?? []), ...(web?.ads ?? []).filter((a: any) => a?.price), ...(web?.products ?? [])];
+    dbg.push(`${q}: shop ${shop?._err ?? (shop?.shopping?.length ?? 0)} [${Object.keys(shop ?? {}).join(",")}], web [${Object.keys(web ?? {}).join(",")}]`);
+    for (const it of [...(shop?.shopping ?? []), ...fromWeb]) if (it?.title && it?.link && (it?.source || it?.seller)) items.push({ ...it, source: it.source ?? it.seller });
   }
   const uniq = [...new Map(items.map((i) => [String(i.link), i])).values()].slice(0, 80);
-  if (!uniq.length) return { queries: qs, found: 0 };
+  if (!uniq.length) return { queries: qs, found: 0, dbg };
   const egp = (v: unknown) => { const n = Number(String(v ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^\d.]/g, "")); return n > 0 ? n : NaN; };
   const g = await gemini("You sort Google Shopping results from Egypt. Keep ONLY restaurant/food-place meal offers (a meal, combo, pizza deal, " +
     "grill box, sandwich offer, dessert box from a restaurant, cafe or sweets shop). Drop groceries, supermarket products, frozen food, " +
@@ -368,5 +373,5 @@ export async function runShoppingOffers(rest: Rest, k = 4): Promise<Record<strin
   if (rows.length) await rest("POST", "restaurant_offers", rows, "return=minimal,resolution=merge-duplicates");
   // Google listings not seen for 3 days are gone
   await rest("PATCH", `restaurant_offers?via=eq.google&active=eq.true&seen_at=lt.${encodeURIComponent(new Date(Date.now() - 3 * 86400_000).toISOString())}`, { active: false });
-  return { queries: qs, found: uniq.length, restaurant_offers: rows.length };
+  return { queries: qs, found: uniq.length, restaurant_offers: rows.length, dbg: dbg.slice(0, 3) };
 }

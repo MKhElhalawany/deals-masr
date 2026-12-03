@@ -314,8 +314,8 @@ create trigger call_scan after insert or update of status on public.orders for e
     else:
         print("TELEGRAM_DEALS_BOT_TOKEN: not set (public deals bot off)")
     try:   # restaurant offers from official sites: run once now and show what each site gave
-        r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "rest_shopping", "k": 10}, timeout=160)
-        print(f"restaurant offers on Google: HTTP {r.status_code} {r.text[:400]}")
+        r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "rest_shopping", "k": 3}, timeout=160)
+        print(f"restaurant offers on Google: HTTP {r.status_code} {r.text[:1500]}")
         r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "rest_offers", "n": 3}, timeout=160)
         print(f"restaurant offers run: HTTP {r.status_code} {r.text[:1500]}")
         rows = S.sql(ref, "select brand, site, coalesce(last_result,'') as r, (select count(*)::int from public.restaurant_offers o "
