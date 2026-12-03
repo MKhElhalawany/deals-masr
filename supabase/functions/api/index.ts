@@ -317,8 +317,9 @@ async function verify(dealId: string) {
   const q = [...new Set([...ident.brand, ...ident.name.slice(0, 4), ...ident.sizes.slice(0, 1), ...codes.slice(0, 2)])].join(" ") ||
     words(d.title).slice(0, 5).join(" ");
   // name search (Google Egypt) + photo search (Google Lens: the same picture on other Egyptian shops) + live store search
-  const [live, web, lens] = await Promise.all([liveOffers(words(d.title).slice(0, 6).join(" ")), webOffers(q, price),
-    within(lensOffers(d.image_url, price), 9000, [])]);
+  const [live, web] = await Promise.all([liveOffers(words(d.title).slice(0, 6).join(" ")), webOffers(q, price)]);
+  // the photo search costs 3 search credits: only when the name search found little
+  const lens = web.length < 4 ? await within(lensOffers(d.image_url, price), 9000, []) : [];
   for (const o of web) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);
   for (const o of lens) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push({ ...o, lens: true });
   for (const o of live) if (!pool.some((p) => p.url === o.url) && o.url !== d.url) pool.push(o);

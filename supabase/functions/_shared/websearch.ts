@@ -108,7 +108,7 @@ async function serper(q: string): Promise<Hit[]> {
   if (!SERPER) return [];
   const hits: Hit[] = [];
   const call = (path: string, query: string, hl: string) => fetch(`https://google.serper.dev/${path}`, { method: "POST", signal: AbortSignal.timeout(8000),
-    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ q: query, gl: "eg", hl, num: 30 }) })
+    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ q: query, gl: "eg", hl, num: 10 }) })   // 10 results = 1 search credit (11–100 cost 2)
     .then((r) => r.ok ? r.json() : null).catch(() => null);
   // Google Shopping has no Egypt results, so: Arabic + English Google searches limited to Egypt
   const en = q.replace(/سعر مصر$/, "").trim() + " price Egypt";
