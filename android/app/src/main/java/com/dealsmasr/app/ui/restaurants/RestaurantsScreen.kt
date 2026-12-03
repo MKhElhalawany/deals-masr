@@ -91,7 +91,7 @@ fun RestaurantsScreen(onBack: () -> Unit) {
                 LazyVerticalGrid(GridCells.Fixed(2), Modifier.padding(pad).fillMaxSize(), contentPadding = PaddingValues(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item(span = { GridItemSpan(2) }) {
-                        Text("العروض دي متاخدة من المواقع الرسمية للمطاعم بس — بصورها وأسعارها ولينكها.",
+                        Text("العروض دي من المواقع الرسمية للمطاعم ومن إعلانات المطاعم نفسها على جوجل — بصورها وأسعارها ولينكها.",
                             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     if (brands.size > 1) item(span = { GridItemSpan(2) }) {
@@ -143,7 +143,8 @@ private fun OfferCard(o: DealsRepository.ROffer, onClick: () -> Unit) {
                 Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { Logo(o.logo, 30) }
             }
             Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(o.brandAr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(o.brandAr + if (o.viaGoogle) " · على جوجل" else "", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                 Text(o.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(Money.egp(o.price), color = Gold, fontWeight = FontWeight.Black, style = MaterialTheme.typography.titleMedium)
@@ -164,7 +165,8 @@ private fun OfferDetail(o: DealsRepository.ROffer) {
             Logo(o.logo, 40)
             Column {
                 Text(o.brandAr, fontWeight = FontWeight.Bold)
-                o.site?.let { Text(Uri.parse(it).host?.removePrefix("www.").orEmpty() + " · الموقع الرسمي", style = MaterialTheme.typography.labelSmall,
+                if (o.viaGoogle) Text("إعلان المطعم نفسه على جوجل", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                else o.site?.let { Text(Uri.parse(it).host?.removePrefix("www.").orEmpty() + " · الموقع الرسمي", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary) }
             }
         }
@@ -183,7 +185,8 @@ private fun OfferDetail(o: DealsRepository.ROffer) {
             Text(it, style = MaterialTheme.typography.bodyMedium)
         }
         Button(onClick = { openUrl(ctx, o.url) }, Modifier.fillMaxWidth().height(52.dp)) { Text("شوف العرض على موقع ${o.brandAr} ←") }
-        Text("السعر والمحتوى زي ما هم على الموقع الرسمي وقت ما راجعناه — ممكن يختلف حسب الفرع.",
+        Text(if (o.viaGoogle) "السعر زي ما المطعم كاتبه في إعلانه على جوجل وقت ما راجعناه — ممكن يختلف حسب الفرع."
+            else "السعر والمحتوى زي ما هم على الموقع الرسمي وقت ما راجعناه — ممكن يختلف حسب الفرع.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
     }

@@ -358,17 +358,18 @@ class DealsRepository(
 
     // ───────── restaurant offers (read only from each restaurant's official website)
     data class ROffer(val id: String, val brand: String, val brandAr: String, val logo: String?, val site: String?, val title: String,
-                      val items: String?, val price: Double, val oldPrice: Double?, val image: String?, val url: String, val firstSeen: Long)
+                      val items: String?, val price: Double, val oldPrice: Double?, val image: String?, val url: String, val firstSeen: Long,
+                      val viaGoogle: Boolean = false)
 
     suspend fun restaurantOffers(): List<ROffer> {
         val brands = rows(supabase.select("restaurant_brands", "select=brand,brand_ar,logo,site")).associateBy { it.str("brand").orEmpty() }
-        return rows(supabase.select("restaurant_offers", "select=id,brand,title,items,price,old_price,image,url,first_seen&active=eq.true&order=first_seen.desc&limit=300"))
+        return rows(supabase.select("restaurant_offers", "select=id,brand,title,items,price,old_price,image,url,first_seen,via&active=eq.true&order=first_seen.desc&limit=300"))
             .mapNotNull {
                 val br = it.str("brand") ?: return@mapNotNull null
                 val b = brands[br]
                 ROffer(it.str("id").orEmpty(), br, b?.str("brand_ar") ?: br, b?.str("logo"), b?.str("site"), it.str("title").orEmpty(),
                     it.str("items"), it.num("price") ?: return@mapNotNull null, it.num("old_price"), it.str("image"), it.str("url").orEmpty(),
-                    epoch(it.str("first_seen")))
+                    epoch(it.str("first_seen")), it.str("via") == "google")
             }
     }
 

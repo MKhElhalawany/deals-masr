@@ -221,7 +221,7 @@ export async function runRestaurantOffers(rest: Rest, n = 2): Promise<Record<str
       // offers the site no longer shows are switched off (only after a full, successful read)
       if (!aiBusy && got.length > 0) {   // never switch off what the browser reader found when this plain read saw no prices
         const keep = [...found.keys()];
-        await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(b.brand)}&active=eq.true` +
+        await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(b.brand)}&via=eq.site&active=eq.true` +
           (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
       }
       patch.last_result = `${pages.length} pages, ${read} read, ${blocked} not readable (robots/missing), ${got.length} with prices${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
@@ -312,11 +312,61 @@ export async function ingestBrowserPages(rest: Rest, brand: string, pages: any[]
   if (found.size) await rest("POST", "restaurant_offers", [...found.values()], "return=minimal,resolution=merge-duplicates");
   if (!aiBusy && (ok.length || banners)) {
     const keep = [...found.keys()];
-    await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(brand)}&active=eq.true` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
+    await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(brand)}&via=eq.site&active=eq.true` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
   }
   const icon = (pages ?? []).map((p) => p?.icon).find((x) => typeof x === "string" && x.startsWith("https://"));
   if (icon) await rest("PATCH", `restaurant_brands?brand=eq.${encodeURIComponent(brand)}`, { logo: icon });
   const res = `browser: ${pages?.length ?? 0} pages, ${ok.length} with prices, ${banners} pictures read${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
   await rest("PATCH", `restaurant_brands?brand=eq.${encodeURIComponent(brand)}`, { last_result: res });
   return { brand, result: res };
+}
+
+// ───────── Offers restaurants publish on Google themselves (Google Shopping listings: their own title, price, picture and
+// link). Searched a few times a day in Egypt; the free AI keeps only restaurant meal offers.
+const SHOP_QUERIES = ["عروض المطاعم", "عرض وجبة", "عروض بيتزا", "عروض فراخ", "عروض برجر", "عروض مشويات", "عرض كشري", "عروض شاورما",
+  "عروض سوشي", "عروض حلويات"];
+export async function runShoppingOffers(rest: Rest, k = 4): Promise<Record<string, unknown>> {
+  const key = Deno.env.get("SERPER_API_KEY");
+  if (!key) return { error: "no search key" };
+  // rotate through the queries: k per run
+  const start = Math.floor(Date.now() / (6 * 3600_000)) * k % SHOP_QUERIES.length;
+  const qs = Array.from({ length: k }, (_, i) => SHOP_QUERIES[(start + i) % SHOP_QUERIES.length]);
+  const items: any[] = [];
+  for (const q of qs) {
+    const r = await fetch("https://google.serper.dev/shopping", { method: "POST", signal: AbortSignal.timeout(10000),
+      headers: { "X-API-KEY": key, "Content-Type": "application/json" }, body: JSON.stringify({ q, gl: "eg", hl: "ar", num: 40 }) })
+      .then((x) => x.ok ? x.json() : null).catch(() => null);
+    for (const it of r?.shopping ?? []) if (it?.title && it?.link && it?.source) items.push(it);
+  }
+  const uniq = [...new Map(items.map((i) => [String(i.link), i])).values()].slice(0, 80);
+  if (!uniq.length) return { queries: qs, found: 0 };
+  const egp = (v: unknown) => { const n = Number(String(v ?? "").replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(/[^\d.]/g, "")); return n > 0 ? n : NaN; };
+  const g = await gemini("You sort Google Shopping results from Egypt. Keep ONLY restaurant/food-place meal offers (a meal, combo, pizza deal, " +
+    "grill box, sandwich offer, dessert box from a restaurant, cafe or sweets shop). Drop groceries, supermarket products, frozen food, " +
+    "kitchen tools and anything not a restaurant offer. For each kept item give the restaurant name (Arabic if known), the contents in short " +
+    'Arabic, and old_price only if the title says it (e.g. "بدلا من 395"). Reply JSON {"keep":[{"n":number,"restaurant":"..","restaurant_ar":"..","items":"..","old_price":number|null}]}.',
+    [{ role: "user", text: JSON.stringify(uniq.map((i, n) => ({ n, title: String(i.title).slice(0, 140), seller: i.source, price: i.price }))) }],
+    { json: true, maxTokens: 3000, temperature: 0, timeoutMs: 55_000 });
+  if (!g) return { queries: qs, found: uniq.length, error: "AI busy" };
+  let keep: any[] = [];
+  try { keep = JSON.parse(g.text).keep ?? []; } catch { return { error: "AI reply" }; }
+  const rows: any[] = [], brands = new Map<string, any>();
+  for (const k2 of keep) {
+    const it = uniq[Number(k2.n)]; if (!it) continue;
+    const price = egp(it.price); if (!(price > 0 && price < 20000)) continue;
+    const brand = String(k2.restaurant || it.source).trim().slice(0, 60);
+    let site: string | null = null;
+    try { const u = new URL(String(it.link)); if (!/google\./.test(u.host)) site = u.origin; } catch { /* keep null */ }
+    if (!brands.has(brand)) brands.set(brand, { brand, brand_ar: String(k2.restaurant_ar || brand).slice(0, 60), site,
+      logo: site ? `https://www.google.com/s2/favicons?sz=128&domain=${new URL(site).host}` : null });
+    const old = Number(k2.old_price);
+    rows.push({ id: await idOf(`g|${it.link}`), brand, title: String(it.title).slice(0, 120), items: String(k2.items ?? "").slice(0, 300) || null,
+      price, old_price: old > price ? old : null, image: typeof it.imageUrl === "string" && it.imageUrl.startsWith("http") ? it.imageUrl : null,
+      url: String(it.link), seen_at: new Date().toISOString(), active: true, via: "google" });
+  }
+  if (brands.size) await rest("POST", "restaurant_brands", [...brands.values()], "return=minimal,resolution=ignore-duplicates");
+  if (rows.length) await rest("POST", "restaurant_offers", rows, "return=minimal,resolution=merge-duplicates");
+  // Google listings not seen for 3 days are gone
+  await rest("PATCH", `restaurant_offers?via=eq.google&active=eq.true&seen_at=lt.${encodeURIComponent(new Date(Date.now() - 3 * 86400_000).toISOString())}`, { active: false });
+  return { queries: qs, found: uniq.length, restaurant_offers: rows.length };
 }
