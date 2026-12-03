@@ -312,6 +312,8 @@ export async function ingestBrowserPages(rest: Rest, brand: string, pages: any[]
     const keep = [...found.keys()];
     await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(brand)}&active=eq.true` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
   }
+  const icon = (pages ?? []).map((p) => p?.icon).find((x) => typeof x === "string" && x.startsWith("https://"));
+  if (icon) await rest("PATCH", `restaurant_brands?brand=eq.${encodeURIComponent(brand)}`, { logo: icon });
   const res = `browser: ${pages?.length ?? 0} pages, ${ok.length} with prices, ${banners} pictures read${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
   await rest("PATCH", `restaurant_brands?brand=eq.${encodeURIComponent(brand)}`, { last_result: res });
   return { brand, result: res };

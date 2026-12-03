@@ -52,7 +52,9 @@ GRAB = """() => {
   const links = [...document.querySelectorAll('a[href]')].map(a => ({href: a.href, text: (a.innerText || '').trim().slice(0, 60)}))
     .filter(l => l.href.startsWith('http'));
   const og = document.querySelector('meta[property="og:image"]')?.content || null;
-  return {text: document.body.innerText.slice(0, 9000), imgs: imgs.slice(0, 40), links: links.slice(0, 150), og};
+  const ic = [...document.querySelectorAll('link[rel*="icon"]')].map(l => ({href: l.href, s: parseInt((l.sizes && l.sizes.value || '0').split('x')[0]) || (l.rel.includes('apple') ? 180 : 16)}))
+    .filter(l => l.href && l.href.startsWith('http')).sort((a, b) => b.s - a.s)[0];
+  return {text: document.body.innerText.slice(0, 9000), imgs: imgs.slice(0, 40), links: links.slice(0, 150), og, icon: ic && ic.s >= 64 ? ic.href : null};
 }"""
 
 
@@ -64,6 +66,13 @@ def main():
     url = f"https://{ref}.supabase.co"
     cron = (S.sql(ref, "select decrypted_secret as s from vault.decrypted_secrets where name = 'scan_cron_secret'") or [{}])[0].get("s")
     print(f"::add-mask::{cron}", flush=True)
+    # first make sure every chain's official Egyptian site has been looked up (a few rounds, 8 chains each)
+    for _ in range(7):
+        left = (S.sql(ref, "select count(*)::int as n from public.restaurant_brands where checked_at is null") or [{}])[0].get("n", 0)
+        if not left:
+            break
+        r = httpx.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron}, json={"job": "rest_offers", "n": 8}, timeout=170)
+        print(f"site lookup: {left} chains left → {r.status_code} {r.text[:600]}")
     brands = S.sql(ref, "select brand, site, offer_pages from public.restaurant_brands where site is not null order by brand") or []
     with sync_playwright() as p, httpx.Client(timeout=170) as c:
         br = p.chromium.launch()

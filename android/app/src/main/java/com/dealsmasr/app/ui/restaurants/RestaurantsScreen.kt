@@ -133,7 +133,8 @@ private fun OfferCard(o: DealsRepository.ROffer, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(1f).background(Color.White)) {
-                if (o.image != null) AsyncImage(o.image, o.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                // the whole offer banner, as the restaurant designed it (no cropping of its name/price)
+                if (o.image != null) AsyncImage(o.image, o.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("🍔", style = MaterialTheme.typography.displaySmall) }
                 pct(o)?.let { p ->
                     Text("-$p%", Modifier.padding(8.dp).background(Hot, RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
