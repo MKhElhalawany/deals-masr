@@ -55,6 +55,11 @@ export const BRANDS: { brand: string; ar: string; dom: RegExp; site?: string }[]
   { brand: "Prego", ar: "بريجو", dom: /prego/i },
   { brand: "Kazouza", ar: "كازوزا", dom: /kazouza/i },
   { brand: "Fasahet Somaya", ar: "فسحة سمية", dom: /somaya/i },
+  { brand: "El Dahan", ar: "الدهان", dom: /eldahan/i, site: "https://www.eldahan.com" },
+  { brand: "Roma Pizza", ar: "روما بيتزا", dom: /roma/i },
+  { brand: "Bremer", ar: "بريمر", dom: /bremer/i },
+  { brand: "Andrea", ar: "أندريا", dom: /andrea/i },
+  { brand: "Lord of the Wings", ar: "لورد أوف ذا وينجز", dom: /lordofthewings|lotw/i },
 ];
 
 const UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";

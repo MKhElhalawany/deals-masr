@@ -209,7 +209,8 @@ create trigger call_scan after insert or update of status on public.orders for e
     S.sql(ref, "select cron.unschedule(jobname) from cron.job where jobname like 'osm-%'")
     # restaurant offers, only from each restaurant's official website: 4 brands every 2 hours (each brand ~every 12 h)
     S.sql(ref, "select cron.schedule('rest-offers', '23,53 * * * *', $c$select app_private.call_scan('{\"job\":\"rest_offers\"}'::jsonb)$c$)")
-    S.sql(ref, "select cron.schedule('rest-shopping', '7 7,13,19 * * *', $c$select app_private.call_scan('{\"job\":\"rest_shopping\"}'::jsonb)$c$)")
+    # Google Shopping returns nothing for Egypt (checked): no job, no search credits spent
+    S.sql(ref, "select cron.unschedule('rest-shopping') from cron.job where jobname = 'rest-shopping'")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear
@@ -314,8 +315,6 @@ create trigger call_scan after insert or update of status on public.orders for e
     else:
         print("TELEGRAM_DEALS_BOT_TOKEN: not set (public deals bot off)")
     try:   # restaurant offers from official sites: run once now and show what each site gave
-        r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "rest_shopping", "k": 3}, timeout=160)
-        print(f"restaurant offers on Google: HTTP {r.status_code} {r.text[:1500]}")
         r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "rest_offers", "n": 3}, timeout=160)
         print(f"restaurant offers run: HTTP {r.status_code} {r.text[:1500]}")
         rows = S.sql(ref, "select brand, site, coalesce(last_result,'') as r, (select count(*)::int from public.restaurant_offers o "
