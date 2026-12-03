@@ -139,9 +139,33 @@ class OrderMilestoneWorker(ctx: Context, params: WorkerParameters) : CoroutineWo
     }
 }
 
+/** Every evening at 8: one notification with «عرض اليوم» — a reason to open the app once a day, never spammy. */
+class DealOfDayWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val c = (applicationContext as DealsApp).container
+        if (!c.auth.isSignedIn || !c.settings.current().notificationsEnabled) return Result.success()
+        runCatching { c.deals.refresh() }
+        val d = runCatching { c.deals.dealOfDay() }.getOrNull() ?: return Result.success()
+        Notifier.show(applicationContext, "dotd".hashCode(), Notifier.CH_DEALS, "⭐ عرض اليوم: -${d.discountPct.toInt()}%",
+            "${d.title.take(80)} — ${com.dealsmasr.app.core.Money.egp(d.currentPrice)} بدل ${com.dealsmasr.app.core.Money.egp(d.originalPrice)} على ${d.marketplaceName}",
+            "product/${d.id}")
+        return Result.success()
+    }
+}
+
 object WorkScheduler {
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
+        // next 20:00 local time, then every 24 h
+        val now = java.time.ZonedDateTime.now()
+        var at = now.withHour(20).withMinute(0).withSecond(0).withNano(0)
+        if (!at.isAfter(now)) at = at.plusDays(1)
+        wm.enqueueUniquePeriodicWork(
+            "deal_of_day", ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<DealOfDayWorker>(24, TimeUnit.HOURS)
+                .setInitialDelay(java.time.Duration.between(now, at).toMinutes(), TimeUnit.MINUTES)
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()).build(),
+        )
         val net = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         wm.enqueueUniquePeriodicWork(
             "deal_refresh", ExistingPeriodicWorkPolicy.UPDATE,

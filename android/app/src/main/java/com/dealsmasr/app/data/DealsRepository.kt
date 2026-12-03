@@ -356,6 +356,15 @@ class DealsRepository(
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
 
+    /** «عرض اليوم»: the strongest fresh deal (last 24 h, ≥40% off), leaning to what this customer likes. */
+    suspend fun dealOfDay(): DealDto? {
+        val since = System.currentTimeMillis() / 1000 - 24 * 3600
+        val fresh = dealDao.snapshot().map { it.toDto() }.filter { it.active && it.dealSince >= since && it.discountPct >= 40 }
+            .sortedByDescending { it.discountPct * 1000 + it.savings / 10 }.take(15)
+        if (fresh.isEmpty()) return null
+        return runCatching { interests?.recommend(fresh, 1)?.firstOrNull() }.getOrNull() ?: fresh.first()
+    }
+
     /** «احذف حسابي»: the server deletes the account and its data; returns an error message or null */
     suspend fun deleteAccount(): String? {
         val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "delete_account") })).jsonObject

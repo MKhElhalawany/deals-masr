@@ -172,5 +172,14 @@ class MainActivity : ComponentActivity() {
             return
         }
         intent.getStringExtra(Notifier.EXTRA_ROUTE)?.let { external = ExternalNav(route = it) }
+        // automated test runs only (never in the APK customers get): sign the test account in
+        if (BuildConfig.QA_LOGIN) {
+            val e = intent.getStringExtra("qa_email"); val pw = intent.getStringExtra("qa_pw")
+            if (e != null && pw != null) lifecycleScope.launch {
+                val c = (application as DealsApp).container
+                runCatching { if (!c.auth.isSignedIn) c.auth.signIn(e, pw) }.onFailure { android.util.Log.e("QA", "login failed", it) }
+                c.settings.setOnboarded()
+            }
+        }
     }
 }
