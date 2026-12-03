@@ -79,15 +79,15 @@ function digest(html: string, base: string) {
     const tag = m[0];
     const src = tag.match(/\b(?:data-src|src)="([^"]+)"/i)?.[1];
     return src ? { src: abs(src, base), alt: (tag.match(/\balt="([^"]*)"/i)?.[1] ?? "").slice(0, 80) } : null;
-  }).filter((x): x is { src: string; alt: string } => !!x?.src && !/\.svg|sprite|icon|logo|pixel|1x1/i.test(x.src)).slice(0, 80);
+  }).filter((x): x is { src: string; alt: string } => !!x?.src && !/\.svg|sprite|icon|logo|pixel|1x1/i.test(x.src)).slice(0, 40);
   const links = [...html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]{0,200}?)<\/a>/gi)]
     .map((m) => ({ href: abs(m[1], base), text: m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) }))
     .filter((l) => l.href && l.href.startsWith("http")).slice(0, 150);
   const json = [...html.matchAll(/<script[^>]*(?:application\/ld\+json|id="__NEXT_DATA__"|id="__NUXT_DATA__")[^>]*>([\s\S]*?)<\/script>/gi)]
-    .map((m) => m[1]).join("\n").slice(0, 30_000);
+    .map((m) => m[1]).join("\n").slice(0, 8_000);
   const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ")
     .replace(/<(br|\/p|\/li|\/h\d|\/div|\/section|\/article)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 20_000);
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 9_000);
   const og = html.match(/property="og:image"\s+content="([^"]+)"/i)?.[1] ?? null;
   return { imgs, links, json, text, og };
 }
@@ -98,7 +98,9 @@ async function findSite(b: (typeof BRANDS)[number]): Promise<string | null> {
   for (const h of hits) {
     try {
       const u = new URL(h.link);
-      if (b.dom.test(u.host) && !NOT_OFFICIAL.test(u.host) && (/\.eg$|egypt|\.com$|\.me$/.test(u.host))) return u.origin;
+      // the Egyptian site only: an .eg domain, or "egypt"/"eg" in the address (not the US / Gulf site of the brand)
+      const eg = /\.eg$/.test(u.host) || /egypt/i.test(u.host) || /^\/(en-|ar-)?eg(ypt)?(\/|$)|^\/(ar|en)\/eg(\/|$)/i.test(u.pathname);
+      if (b.dom.test(u.host) && !NOT_OFFICIAL.test(u.host) && eg) return /egypt|\/eg/i.test(u.pathname) ? u.origin + u.pathname.replace(/\/$/, "") : u.origin;
     } catch { /* next */ }
   }
   return null;
@@ -134,7 +136,7 @@ async function offersFromPage(b: (typeof BRANDS)[number], page: { html: string; 
     'If the page has no offers reply {"offers":[]}.',
     [{ role: "user", text: JSON.stringify({ restaurant: `${b.brand} (${b.ar})`, page: page.url, text: d.text, images: d.imgs,
       links: d.links.filter((l) => OFFERISH.test(`${l.href} ${l.text}`)).slice(0, 40), embedded_json: d.json }) }],
-    { json: true, maxTokens: 4000, temperature: 0 });
+    { json: true, maxTokens: 3000, temperature: 0, timeoutMs: 55_000 });
   if (!g) return null;   // AI busy: try later, don't drop offers
   let list: any[] = [];
   try { list = JSON.parse(g.text).offers ?? []; } catch { return null; }
@@ -155,7 +157,7 @@ async function offersFromPage(b: (typeof BRANDS)[number], page: { html: string; 
   return out;
 }
 
-export async function runRestaurantOffers(rest: Rest, n = 4): Promise<Record<string, unknown>> {
+export async function runRestaurantOffers(rest: Rest, n = 2): Promise<Record<string, unknown>> {
   // make sure every brand has a row, then take the ones checked longest ago
   await rest("POST", "restaurant_brands", BRANDS.map((b) => ({ brand: b.brand, brand_ar: b.ar })), "return=minimal,resolution=ignore-duplicates");
   const rows: any[] = await rest("GET", `restaurant_brands?select=*&order=checked_at.asc.nullsfirst&limit=${n}`, undefined, "");
@@ -173,12 +175,20 @@ export async function runRestaurantOffers(rest: Rest, n = 4): Promise<Record<str
       }
       const found = new Map<string, any>();
       let read = 0, blocked = 0, aiBusy = false;
+      // read every page (cheap), then send only the 2 most offer-like ones to the free AI (its per-minute budget is small)
+      const got: { html: string; url: string; score: number }[] = [];
       for (const p of pages) {
         const page = await getPage(p);
         if (!page) { blocked++; continue; }
         read++;
+        const t = page.html.replace(/<[^>]+>/g, " ");
+        const score = (t.match(/\d{2,5}(?:[.,]\d{1,2})?\s*(?:ج\.?م|جنيه|EGP|LE|L\.E)|(?:EGP|LE|ج\.?م)\s*\d{2,5}/gi) ?? []).length * 2 +
+          (t.match(/عرض|عروض|offer|deal|combo|كومبو|وفر|save/gi) ?? []).length;
+        if (score >= 4) got.push({ ...page, score });
+      }
+      for (const page of got.sort((x, y) => y.score - x.score).slice(0, 2)) {
         const offers = await offersFromPage(b, page);
-        if (offers === null) { aiBusy = true; continue; }
+        if (offers === null) { aiBusy = true; break; }
         for (const o of offers) if (!found.has(o.id) || (!found.get(o.id).image && o.image)) found.set(o.id, o);
       }
       if (found.size) await rest("POST", "restaurant_offers", [...found.values()], "return=minimal,resolution=merge-duplicates");
@@ -188,7 +198,8 @@ export async function runRestaurantOffers(rest: Rest, n = 4): Promise<Record<str
         await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(b.brand)}&active=eq.true` +
           (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
       }
-      patch.last_result = `${pages.length} pages, ${read} read, ${blocked} not readable (robots/JS/missing)${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
+      patch.last_result = `${pages.length} pages, ${read} read, ${blocked} not readable (robots/missing), ${got.length} with prices${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
+      if (aiBusy) patch.checked_at = null;   // AI was busy: this brand goes first next time
     } catch (e) {
       patch.last_result = `error: ${String(e).slice(0, 120)}`;
     } finally {

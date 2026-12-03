@@ -31,7 +31,7 @@ async function models(): Promise<string[]> {
 
 export type Turn = { role: "user" | "model"; text: string; image?: { mime: string; data: string } };
 
-export async function gemini(system: string, turns: Turn[], opts: { json?: boolean; maxTokens?: number; temperature?: number; search?: boolean } = {}):
+export async function gemini(system: string, turns: Turn[], opts: { json?: boolean; maxTokens?: number; temperature?: number; search?: boolean; timeoutMs?: number } = {}):
   Promise<{ text: string; model: string } | null> {
   if (!geminiConfigured()) return null;
   let list: string[] = [];
@@ -53,7 +53,7 @@ export async function gemini(system: string, turns: Turn[], opts: { json?: boole
     if (opts.search) body.tools = [{ google_search: {} }];   // Google Search grounding (free daily allowance)
     if (!gemma) body.systemInstruction = { parts: [{ text: system }] };
     try {
-      const r = await fetch(`${BASE}/${m}:generateContent?key=${KEY}`, { method: "POST", signal: AbortSignal.timeout(25_000),
+      const r = await fetch(`${BASE}/${m}:generateContent?key=${KEY}`, { method: "POST", signal: AbortSignal.timeout(opts.timeoutMs ?? 25_000),
         headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!r.ok) {
         const t = (await r.text()).slice(0, 160);
