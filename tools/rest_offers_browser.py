@@ -66,12 +66,12 @@ def main():
     url = f"https://{ref}.supabase.co"
     cron = (S.sql(ref, "select decrypted_secret as s from vault.decrypted_secrets where name = 'scan_cron_secret'") or [{}])[0].get("s")
     print(f"::add-mask::{cron}", flush=True)
-    # first make sure every chain's official Egyptian site has been looked up (a few rounds, 8 chains each)
-    for _ in range(7):
+    # first make sure every chain's official Egyptian site has been looked up (a few rounds, 4 chains each)
+    for _ in range(12):
         left = (S.sql(ref, "select count(*)::int as n from public.restaurant_brands where checked_at is null") or [{}])[0].get("n", 0)
         if not left:
             break
-        r = httpx.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron}, json={"job": "rest_offers", "n": 8}, timeout=170)
+        r = httpx.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron}, json={"job": "rest_offers", "n": 4}, timeout=170)
         print(f"site lookup: {left} chains left → {r.status_code} {r.text[:600]}")
     brands = S.sql(ref, "select brand, site, offer_pages from public.restaurant_brands where site is not null order by brand") or []
     with sync_playwright() as p, httpx.Client(timeout=170) as c:
