@@ -1,0 +1,24 @@
+name: restaurant-offers
+# Reads restaurant offers from the restaurants' OFFICIAL websites in a headless browser (they are JavaScript apps).
+on:
+  schedule:
+    - cron: "41 6,14 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: restaurant-offers
+  cancel-in-progress: false
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install httpx playwright && python -m playwright install --with-deps chromium
+      - env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: python tools/rest_offers_browser.py

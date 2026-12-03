@@ -125,8 +125,14 @@ async function findOfferPages(site: string, b: (typeof BRANDS)[number]): Promise
 const idOf = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)))]
   .slice(0, 10).map((x) => x.toString(16).padStart(2, "0")).join("");
 
+type Digest = { imgs: { src: string; alt: string }[]; links: { href: string | null; text: string }[]; json: string; text: string; og: string | null };
+
 async function offersFromPage(b: (typeof BRANDS)[number], page: { html: string; url: string }) {
-  const d = digest(page.html, page.url);
+  return offersFromDigest(b, digest(page.html, page.url), page.url);
+}
+
+async function offersFromDigest(b: (typeof BRANDS)[number], d: Digest, pageUrl: string) {
+  const page = { url: pageUrl };
   if (d.text.length < 200 && d.json.length < 200) return [];
   const g = await gemini("You read a restaurant's OFFICIAL website page and list its current OFFERS / deals / combos / promotions " +
     "(things with a special price or a bundle) — not the normal menu. Use only what the page shows: never invent anything. " +
@@ -193,7 +199,7 @@ export async function runRestaurantOffers(rest: Rest, n = 2): Promise<Record<str
       }
       if (found.size) await rest("POST", "restaurant_offers", [...found.values()], "return=minimal,resolution=merge-duplicates");
       // offers the site no longer shows are switched off (only after a full, successful read)
-      if (!aiBusy && read > 0) {
+      if (!aiBusy && got.length > 0) {   // never switch off what the browser reader found when this plain read saw no prices
         const keep = [...found.keys()];
         await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(b.brand)}&active=eq.true` +
           (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
@@ -208,4 +214,35 @@ export async function runRestaurantOffers(rest: Rest, n = 2): Promise<Record<str
     }
   }
   return report;
+}
+
+const priceScore = (t: string) => (t.match(/\d{2,5}(?:[.,]\d{1,2})?\s*(?:ج\.?م|جنيه|EGP|LE|L\.E)|(?:EGP|LE|ج\.?م)\s*\d{2,5}/gi) ?? []).length * 2 +
+  (t.match(/عرض|عروض|offer|deal|combo|كومبو|وفر|save/gi) ?? []).length;
+
+/** pages the CI runner read in a real browser (official site only) → offers */
+export async function ingestBrowserPages(rest: Rest, brand: string, pages: any[]): Promise<Record<string, unknown>> {
+  const b = BRANDS.find((x) => x.brand === brand);
+  const row = (await rest("GET", `restaurant_brands?select=site&brand=eq.${encodeURIComponent(brand)}`, undefined, ""))?.[0];
+  if (!b || !row?.site) return { error: "unknown brand" };
+  const siteHost = new URL(row.site).host.replace(/^www\./, "").split(".").slice(-3).join(".");
+  const ok = (pages ?? []).filter((p) => { try { return new URL(String(p.url)).host.includes(siteHost.split(".")[0]); } catch { return false; } })
+    .map((p) => ({ url: String(p.url), d: { text: String(p.text ?? "").slice(0, 9000), json: "", og: typeof p.og === "string" ? p.og : null,
+      imgs: (Array.isArray(p.imgs) ? p.imgs : []).filter((i: any) => typeof i?.src === "string").slice(0, 40).map((i: any) => ({ src: i.src, alt: String(i.alt ?? "") })),
+      links: (Array.isArray(p.links) ? p.links : []).slice(0, 150).map((l: any) => ({ href: String(l.href ?? ""), text: String(l.text ?? "") })) } as Digest }))
+    .map((p) => ({ ...p, score: priceScore(p.d.text) })).filter((p) => p.score >= 4).sort((x, y) => y.score - x.score).slice(0, 2);
+  const found = new Map<string, any>();
+  let aiBusy = false;
+  for (const p of ok) {
+    const offers = await offersFromDigest(b, p.d, p.url);
+    if (offers === null) { aiBusy = true; break; }
+    for (const o of offers) if (!found.has(o.id) || (!found.get(o.id).image && o.image)) found.set(o.id, o);
+  }
+  if (found.size) await rest("POST", "restaurant_offers", [...found.values()], "return=minimal,resolution=merge-duplicates");
+  if (!aiBusy && ok.length) {
+    const keep = [...found.keys()];
+    await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(brand)}&active=eq.true` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
+  }
+  const res = `browser: ${pages?.length ?? 0} pages, ${ok.length} with prices${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
+  await rest("PATCH", `restaurant_brands?brand=eq.${encodeURIComponent(brand)}`, { last_result: res });
+  return { brand, result: res };
 }

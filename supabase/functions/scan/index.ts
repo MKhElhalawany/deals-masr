@@ -12,7 +12,7 @@ import { webOffers } from "../_shared/websearch.ts";
 import * as WS from "../_shared/websearch.ts";
 import { aiErrors } from "../_shared/gemini.ts";
 import { parseTelegram } from "./telegram.ts";
-import { runRestaurantOffers } from "./restoffers.ts";
+import { ingestBrowserPages, runRestaurantOffers } from "./restoffers.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
 const KEY = Deno.env.get("SERVICE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -503,6 +503,7 @@ Deno.serve(async (req) => {
     let out: unknown;
     if (body.job === "order") out = await runOrder(String(body.id));
     else if (body.job === "probe") out = await probe(String(body.url));
+    else if (body.job === "rest_offers_ingest") out = await ingestBrowserPages(rest, String(body.brand ?? ""), Array.isArray(body.pages) ? body.pages.slice(0, 8) : []);
     else if (body.job === "rest_offers") out = await runRestaurantOffers(rest, Math.min(8, Number(body.n) || 4));
     else if (body.job === "tg_digest") out = await dealsBotDigest(rest);
     else if (body.job === "tg_hook_secret") out = { secret: await decideToken("tgbot", "hook") };   // for registering the webhook (CI, masked)
