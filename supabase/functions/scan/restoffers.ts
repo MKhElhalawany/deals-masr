@@ -253,7 +253,9 @@ const b64 = async (url: string): Promise<{ mime: string; data: string } | null> 
 /** Offer banners: most official sites show the offer as a picture (name, contents and price drawn in it).
  *  The free AI reads each picture; only pictures that clearly show an offer WITH a price become offers. */
 async function offersFromBanners(b: (typeof BRANDS)[number], pics: { src: string; alt: string; page: string }[]) {
-  const imgs = (await Promise.all(pics.slice(0, 8).map(async (p) => ({ ...p, img: await b64(p.src) })))).filter((p) => p.img);
+  // the bigger pictures first (banners), at most 12 per run
+  const imgs = (await Promise.all(pics.slice(0, 24).map(async (p) => ({ ...p, img: await b64(p.src) }))))
+    .filter((p) => p.img).sort((x, y) => y.img!.data.length - x.img!.data.length).slice(0, 12);
   if (!imgs.length) return [];
   const turns: Turn[] = imgs.map((p, i) => ({ role: "user" as const, text: `Picture ${i}${p.alt ? ` (alt: ${p.alt})` : ""}:`, image: p.img! }));
   turns.push({ role: "user", text: `These pictures are from the official website of ${b.brand} (${b.ar}) in Egypt. For each picture that is an ` +
