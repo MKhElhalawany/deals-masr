@@ -92,11 +92,14 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
         )
     }
 
+    var shareDeal by remember { mutableStateOf(false) }
+    if (shareDeal) com.dealsmasr.app.ui.components.ShareDealDialog { shareDeal = false }
     Scaffold(topBar = {
         TopAppBar(expandedHeight = 50.dp, windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0),
             title = { Text("العروض") },
             navigationIcon = { IconButton(onClick = onMenu) { Icon(androidx.compose.material.icons.Icons.Outlined.Menu, "الأقسام") } },
             actions = {
+                IconButton(onClick = { shareDeal = true }) { Icon(androidx.compose.material.icons.Icons.Outlined.AddCircle, "شاركنا عرض") }
                 Box {
                     IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Outlined.Sort, "ترتيب") }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {

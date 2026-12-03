@@ -91,6 +91,7 @@ class AuthRepository(
     suspend fun loadConfig() {
         val rows = json.parseToJsonElement(supabase.select("app_config", "select=key,value")).let { it as kotlinx.serialization.json.JsonArray }
         val map: Map<String, JsonElement> = rows.associate { r -> r.jsonObject["key"]!!.jsonPrimitive.content to r.jsonObject["value"]!! }
+        runCatching { com.dealsmasr.app.core.Affiliate.load(map["affiliate"]?.jsonObject) }
         val pricing = map["shein_pricing"]?.jsonObject
         val days = map["order_days"]?.jsonObject
         settings.saveConfig(

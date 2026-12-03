@@ -302,6 +302,52 @@ async function runShein(id: number) {
  * Telegram bot first (free, official, the screenshot arrives as a real photo with buttons); CallMeBot WhatsApp as
  * a backup when its key is set.
  */
+/** Daily: our usage vs the free plan → Telegram message to the owner when anything passes 80%. */
+async function quotaCheck(force = false) {
+  const u = await rest("POST", "rpc/usage_snapshot", {}, "").catch(() => null);
+  if (!u) return { error: "usage unavailable" };
+  const items = [
+    { name: "قاعدة البيانات", used: Number(u.db_mb), limit: 500, unit: "ميجا" },
+    { name: "المستخدمين النشطين (30 يوم)", used: Number(u.users_30d), limit: 50_000, unit: "مستخدم" },
+  ].map((x) => ({ ...x, pct: Math.round(x.used / x.limit * 100) }));
+  const hot = items.filter((x) => x.pct >= 80);
+  const tg = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "", chat = Deno.env.get("TELEGRAM_OWNER_CHAT") ?? "";
+  if ((hot.length || force) && tg && chat) {
+    const text = [hot.length ? "⚠️ لُقطة قربت من حد الخطة المجانية:" : "📊 استهلاك لُقطة:",
+      ...items.map((x) => `${x.pct >= 80 ? "🔴" : "🟢"} ${x.name}: ${x.used.toLocaleString("en")} من ${x.limit.toLocaleString("en")} ${x.unit} (${x.pct}%)`),
+      "نقل البيانات (5 جيجا/شهر) شوفه من لوحة Supabase → Usage.",
+      hot.length ? "لو كمل كده محتاجين خطة Pro (25$/شهر) — القرار ليك." : ""].filter(Boolean).join("\n");
+    await fetch(`https://api.telegram.org/bot${tg}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: chat, text }), signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  }
+  return { usage: u, alert: hot.length > 0 };
+}
+
+/** A customer shared a deal → Telegram to the owner with ✅ publish / ❌ ignore. */
+async function submissionNotify(id: number) {
+  const sub = (await select(`deal_submissions?select=id,url,note,price,status&id=eq.${id}`))[0];
+  if (!sub || sub.status !== "pending") return { skipped: true };
+  const tg = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "", chat = Deno.env.get("TELEGRAM_OWNER_CHAT") ?? "";
+  if (!tg || !chat) return { error: "no telegram" };
+  const link = async (d: string) => `${URL_}/functions/v1/scan?job=decide&kind=sub&id=${id}&d=${d}&t=${await decideToken(`sub${id}`, d)}`;
+  const text = [`👥 عميل شاركنا عرض #${id}`, sub.note ? `📝 ${sub.note}` : "", sub.price ? `💰 ${sub.price} ج.م` : "", sub.url].filter(Boolean).join("\n");
+  const r = await fetch(`https://api.telegram.org/bot${tg}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chat, text: text.slice(0, 4000), reply_markup: { inline_keyboard: [[{ text: "✅ انشره", url: await link("confirm") },
+      { text: "❌ تجاهل", url: await link("reject") }]] } }), signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  return { sent: !!r?.ok };
+}
+
+/** Approved share → a post in «عروض مجمعة» (channel "community"), with the page's own title / picture / price. */
+async function publishSubmission(id: number) {
+  const sub = (await select(`deal_submissions?select=id,url,note,price&id=eq.${id}`))[0];
+  if (!sub) return;
+  const p = await Promise.race([WS.pagePrice(sub.url).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
+  const title = (p?.title ?? "").replace(/\s*[|\-–].{0,40}$/, "").trim();
+  await rest("POST", "tg_posts", [{ channel: "community", post_id: id, text: ["👥 من عملاء لُقطة", title, sub.note].filter(Boolean).join("\n"),
+    url: sub.url, image_url: p?.image ?? null, price: (p && p.price > 0) ? p.price : sub.price, posted_at: new Date().toISOString() }],
+    "return=minimal,resolution=merge-duplicates");
+}
+
 async function notifyOwner(o: any) {
   const items: any[] = Array.isArray(o.items) ? o.items : [];
   if (!o.deposit_path) return false;   // waits for the 50% deposit screenshot
@@ -478,6 +524,15 @@ async function decide(u: URL): Promise<Response> {
   const id = u.searchParams.get("id") ?? "", d = u.searchParams.get("d") ?? "", t = u.searchParams.get("t") ?? "";
   const page = (msg: string) => new Response(`<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width"><body style="font-family:sans-serif;text-align:center;padding:40px"><h2>${msg}</h2><p>لُقطة</p></body></html>`,
     { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  if (u.searchParams.get("kind") === "sub") {
+    if (!/^\d{1,12}$/.test(id) || !["confirm", "reject"].includes(d) || !CRON_SECRET || !sameSecret(t, await decideToken(`sub${id}`, d))) return page("اللينك ده مش صحيح");
+    const sub = (await select(`deal_submissions?select=status&id=eq.${id}`))[0];
+    if (!sub) return page("العرض مش موجود");
+    if (sub.status !== "pending") return page(`العرض #${id} اتعمله ${sub.status === "approved" ? "نشر" : "تجاهل"} قبل كده`);
+    await rest("PATCH", `deal_submissions?id=eq.${id}`, { status: d === "confirm" ? "approved" : "rejected" });
+    if (d === "confirm") await publishSubmission(Number(id));
+    return page(d === "confirm" ? `✅ اتنشر في «عروض مجمعة»` : `❌ اتجاهل`);
+  }
   if (!/^[A-Z0-9]{6,20}$/.test(id) || !["confirm", "reject"].includes(d) || !CRON_SECRET || !sameSecret(t, await decideToken(id, d))) return page("اللينك ده مش صحيح");
   const o = (await select(`orders?select=id,status&id=eq.${id}`))[0];
   if (!o) return page("الطلب مش موجود");
@@ -503,6 +558,8 @@ Deno.serve(async (req) => {
     let out: unknown;
     if (body.job === "order") out = await runOrder(String(body.id));
     else if (body.job === "probe") out = await probe(String(body.url));
+    else if (body.job === "submission") out = await submissionNotify(Number(body.id));
+    else if (body.job === "quota_check") out = await quotaCheck(!!body.force);
     else if (body.job === "rest_shopping") out = await runShoppingOffers(rest, Math.min(10, Number(body.k) || 4));
     else if (body.job === "rest_offers_ingest") out = await ingestBrowserPages(rest, String(body.brand ?? ""), Array.isArray(body.pages) ? body.pages.slice(0, 8) : []);
     else if (body.job === "rest_offers") out = await runRestaurantOffers(rest, Math.min(8, Number(body.n) || 4));

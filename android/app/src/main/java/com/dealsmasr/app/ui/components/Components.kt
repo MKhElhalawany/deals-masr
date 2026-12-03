@@ -329,3 +329,42 @@ fun DropChip(label: String, active: Boolean, items: @androidx.compose.runtime.Co
         androidx.compose.material3.DropdownMenu(open, { open = false }) { items { open = false } }
     }
 }
+
+
+/** «شاركنا عرض»: a customer sends a deal link; the owner approves it on Telegram and it appears in «عروض مجمعة». */
+@Composable
+fun ShareDealDialog(onDismiss: () -> Unit) {
+    val c = com.dealsmasr.app.ui.appContainer()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var url by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var note by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var price by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    var msg by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val ok = url.trim().matches(Regex("^https?://\\S{6,}$"))
+    androidx.compose.material3.AlertDialog(onDismissRequest = onDismiss,
+        title = { Text("➕ شاركنا عرض لقيته") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (msg != null) Text(msg!!) else {
+                    androidx.compose.material3.OutlinedTextField(url, { url = it }, label = { Text("لينك العرض") }, singleLine = true)
+                    androidx.compose.material3.OutlinedTextField(price, { v -> price = v.filter { it.isDigit() }.take(7) }, label = { Text("السعر (اختياري)") }, singleLine = true)
+                    androidx.compose.material3.OutlinedTextField(note, { note = it.take(400) }, label = { Text("إيه الحلو فيه؟ (اختياري)") })
+                    Text("بنراجع العرض وننشره في «عروض مجمعة» باسم عملاء لُقطة.", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        },
+        confirmButton = {
+            if (msg != null) androidx.compose.material3.TextButton(onClick = onDismiss) { Text("تمام") }
+            else androidx.compose.material3.Button(enabled = ok && !busy, onClick = {
+                busy = true
+                scope.launch {
+                    msg = runCatching { c.deals.submitDeal(url, note, price.toDoubleOrNull()) }
+                        .fold({ "🙏 شكراً! العرض وصلنا وهيتنشر بعد المراجعة." }, { e -> e.message?.takeIf { it.contains("الحد اليومي") }?.let { "وصلت للحد اليومي (10 عروض) — شكراً ليك!" } ?: "مقدرناش نبعته، اتأكد من النت وجرب تاني" })
+                    busy = false
+                }
+            }) { Text("ابعت") }
+        },
+        dismissButton = { if (msg == null) androidx.compose.material3.TextButton(onClick = onDismiss) { Text("إلغاء") } })
+}

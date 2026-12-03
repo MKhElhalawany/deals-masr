@@ -154,8 +154,8 @@ class SearchViewModel(private val repo: DealsRepository) : ViewModel() {
 
     fun toggleFavorite(d: DealDto) = viewModelScope.launch { repo.toggleFavorite(d, d.id in favoriteIds.value) }
 
-    fun createAlert(query: String, minDiscount: Int) = viewModelScope.launch {
-        repo.addAlert(query, minDiscount, _state.value.filters.stores, _state.value.filters.maxPrice)
+    fun createAlert(query: String, minDiscount: Int, maxPrice: Double? = null) = viewModelScope.launch {
+        repo.addAlert(query, minDiscount, _state.value.filters.stores, maxPrice ?: _state.value.filters.maxPrice)
     }
 }
 
@@ -249,7 +249,7 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
                             Row {
                                 Text("${s.total} نتيجة", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
                                 TextButton(onClick = { showAlert = true }) {
-                                    Icon(Icons.Outlined.NotificationsActive, null); Text(" تنبيه")
+                                    Icon(Icons.Outlined.NotificationsActive, null); Text(" نبّهني")
                                 }
                             }
                         }
@@ -275,8 +275,8 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
         }
     }
     if (showAlert) {
-        AlertDialogContent(s.query, s.filters.minDiscount ?: 30, onDismiss = { showAlert = false }) { q, pct ->
-            vm.createAlert(q, pct); showAlert = false
+        AlertDialogContent(s.query, s.filters.minDiscount ?: 30, onDismiss = { showAlert = false }) { q, pct, mp ->
+            vm.createAlert(q, pct, mp); showAlert = false
         }
     }
 }
@@ -331,17 +331,21 @@ private fun FiltersSheet(s: SearchState, onApply: (SearchFilters) -> Unit) {
 }
 
 @Composable
-private fun AlertDialogContent(query: String, defaultPct: Int, onDismiss: () -> Unit, onCreate: (String, Int) -> Unit) {
+private fun AlertDialogContent(query: String, defaultPct: Int, onDismiss: () -> Unit, onCreate: (String, Int, Double?) -> Unit) {
     var q by remember { mutableStateOf(query) }
     var pct by remember { mutableStateOf(defaultPct.coerceAtLeast(10)) }
+    var maxPrice by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("تنبيه بالخصم") },
+        title = { Text("🔔 نبّهني") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(q, { q = it }, label = { Text("المنتج") }, singleLine = true)
-                Text("بلغني لما يتوفر خصم $pct% أو أكثر")
+                OutlinedTextField(q, { q = it }, label = { Text("المنتج (مثلاً: آيفون 15، جزمة نايكي)") }, singleLine = true)
+                OutlinedTextField(maxPrice, { v -> maxPrice = v.filter { it.isDigit() }.take(7) }, label = { Text("لما سعره يبقى أقل من (اختياري) ج.م") },
+                    singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number))
+                Text(if (pct == 0) "بأي خصم" else "وخصمه $pct% أو أكثر")
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { FilterChip(selected = pct == 0, onClick = { pct = 0 }, label = { Text("أي خصم") }) }
                     items(DealMath.MIN_DISCOUNT_OPTIONS.drop(1)) { p ->
                         FilterChip(selected = pct == p, onClick = { pct = p }, label = { Text("$p%") })
                     }
@@ -352,7 +356,7 @@ private fun AlertDialogContent(query: String, defaultPct: Int, onDismiss: () -> 
                 }
             }
         },
-        confirmButton = { Button(onClick = { onCreate(q, pct) }, enabled = q.isNotBlank()) { Text("إنشاء التنبيه") } },
+        confirmButton = { Button(onClick = { onCreate(q, pct, maxPrice.toDoubleOrNull()?.takeIf { it > 0 }) }, enabled = q.isNotBlank()) { Text("نبّهني") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
     )
 }

@@ -82,7 +82,8 @@ import com.dealsmasr.app.ui.components.userMessage
 import kotlinx.coroutines.launch
 
 fun openUrl(ctx: Context, url: String) {
-    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val target = com.dealsmasr.app.core.Affiliate.wrap(url)   // store referral programme, when the owner joined it
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
 /** Every shared deal carries a line about the app (how new users find us). */
@@ -165,6 +166,7 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                 }
                 Text("الخصم ده نازل من ${relativeTime(d.dealSince)}", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                HeatButton(d.id)
                 VerifyDeal(d.id)
                 Button(onClick = { openUrl(ctx, d.url) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
@@ -251,6 +253,25 @@ fun FavoritesScreen(onBack: () -> Unit, onProduct: (String) -> Unit) {
     }
 }
 
+
+/** 🔥 community vote: "عرض نار" — one per customer. */
+@Composable
+private fun HeatButton(id: String) {
+    val c = appContainer()
+    val scope = rememberCoroutineScope()
+    var heat by remember(id) { mutableStateOf<Pair<Int, Boolean>?>(null) }
+    LaunchedEffect(id) { heat = runCatching { c.deals.dealHeat(id) }.getOrNull() }
+    val h = heat ?: return
+    val (n, mine) = h
+    androidx.compose.material3.FilledTonalButton(onClick = {
+        heat = (if (mine) n - 1 else n + 1) to !mine
+        scope.launch { runCatching { c.deals.vote(id, !mine) }.onFailure { heat = h } }
+    }, colors = androidx.compose.material3.ButtonDefaults.filledTonalButtonColors(
+        containerColor = if (mine) Color(0xFFFF5A3C) else MaterialTheme.colorScheme.surfaceVariant)) {
+        Text(if (mine) "🔥 عرض نار · $n" else "🔥 عرض نار؟ صوّت" + if (n > 0) " · $n" else "",
+            color = if (mine) Color.White else MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
+    }
+}
 
 /** "يستاهل ولا لأ؟": price history + same product in other stores + an honest verdict (AI explanation when available). */
 @Composable

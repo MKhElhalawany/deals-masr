@@ -211,6 +211,7 @@ create trigger call_scan after insert or update of status on public.orders for e
     S.sql(ref, "select cron.schedule('rest-offers', '23,53 * * * *', $c$select app_private.call_scan('{\"job\":\"rest_offers\"}'::jsonb)$c$)")
     # Google Shopping returns nothing for Egypt (checked): no job, no search credits spent
     S.sql(ref, "select cron.unschedule('rest-shopping') from cron.job where jobname = 'rest-shopping'")
+    S.sql(ref, "select cron.schedule('quota-check', '37 7 * * *', $c$select app_private.call_scan('{\"job\":\"quota_check\"}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear

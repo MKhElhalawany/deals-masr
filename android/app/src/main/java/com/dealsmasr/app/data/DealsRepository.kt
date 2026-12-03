@@ -108,7 +108,7 @@ class DealsRepository(
         if (!syncLoaded) { settings.syncState().let { (c, f) -> lastSyncIso = c; lastFullSync = f }; syncLoaded = true }
         val before = dealDao.snapshot().associateBy { it.id }
         val now = System.currentTimeMillis()
-        val full = lastSyncIso == null || before.isEmpty() || now - lastFullSync > 24 * 3_600_000L
+        val full = lastSyncIso == null || before.isEmpty() || now - lastFullSync > 72 * 3_600_000L   // full snapshot every 3 days (less data), changes in between
         val list = ArrayList<JsonObject>()
         if (full) {
             // fresh snapshot: the newest drops + the biggest discounts (what the home screen shows)
@@ -355,6 +355,22 @@ class DealsRepository(
             TgPost(it.str("channel").orEmpty(), (it["post_id"] as? JsonPrimitive)?.longOrNull ?: 0, it.str("text").orEmpty(), it.str("url"),
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
+
+    // ───────── community: customers share deals (owner approves) and vote 🔥
+    suspend fun submitDeal(url: String, note: String, price: Double?) {
+        supabase.insert("deal_submissions", buildJsonObject {
+            put("url", url.trim()); if (note.isNotBlank()) put("note", note.trim().take(400)); price?.let { put("price", it) }
+        })
+    }
+    /** (votes, did I vote) */
+    suspend fun dealHeat(dealId: String): Pair<Int, Boolean> {
+        val o = json.parseToJsonElement(supabase.rpcWith("deal_heat", buildJsonObject { put("p_deal", dealId) })).jsonObject
+        return ((o["votes"] as? JsonPrimitive)?.intOrNull ?: 0) to ((o["mine"] as? JsonPrimitive)?.booleanOrNull == true)
+    }
+    suspend fun vote(dealId: String, on: Boolean) {
+        if (on) supabase.insert("deal_votes", buildJsonObject { put("deal_id", dealId) })
+        else supabase.delete("deal_votes", "deal_id=eq.${enc(dealId)}")
+    }
 
     // ───────── restaurant offers (read only from each restaurant's official website)
     data class ROffer(val id: String, val brand: String, val brandAr: String, val logo: String?, val site: String?, val title: String,
