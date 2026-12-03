@@ -5,7 +5,7 @@
 //    site shows them: title, what's inside, price, old price, the offer picture and the link. Nothing is invented:
 //    an offer needs a price written on the page and a picture/link from that same site.
 import { Robots } from "../_shared/robots.ts";
-import { gemini } from "../_shared/gemini.ts";
+import { gemini, type Turn } from "../_shared/gemini.ts";
 
 type Rest = (method: string, path: string, body?: unknown, prefer?: string) => Promise<any>;
 
@@ -219,6 +219,44 @@ export async function runRestaurantOffers(rest: Rest, n = 2): Promise<Record<str
 const priceScore = (t: string) => (t.match(/\d{2,5}(?:[.,]\d{1,2})?\s*(?:ج\.?م|جنيه|EGP|LE|L\.E)|(?:EGP|LE|ج\.?م)\s*\d{2,5}/gi) ?? []).length * 2 +
   (t.match(/عرض|عروض|offer|deal|combo|كومبو|وفر|save/gi) ?? []).length;
 
+const b64 = async (url: string): Promise<{ mime: string; data: string } | null> => {
+  const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { "User-Agent": UA } }).catch(() => null);
+  if (!r?.ok) return null;
+  const mime = (r.headers.get("content-type") ?? "").split(";")[0];
+  if (!/^image\/(jpeg|png|webp)$/.test(mime)) return null;
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf.length < 8000 || buf.length > 3_000_000) return null;   // too small = icon; too big for the free AI
+  let bin = ""; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return { mime, data: btoa(bin) };
+};
+
+/** Offer banners: most official sites show the offer as a picture (name, contents and price drawn in it).
+ *  The free AI reads each picture; only pictures that clearly show an offer WITH a price become offers. */
+async function offersFromBanners(b: (typeof BRANDS)[number], pics: { src: string; alt: string; page: string }[]) {
+  const imgs = (await Promise.all(pics.slice(0, 8).map(async (p) => ({ ...p, img: await b64(p.src) })))).filter((p) => p.img);
+  if (!imgs.length) return [];
+  const turns: Turn[] = imgs.map((p, i) => ({ role: "user" as const, text: `Picture ${i}${p.alt ? ` (alt: ${p.alt})` : ""}:`, image: p.img! }));
+  turns.push({ role: "user", text: `These pictures are from the official website of ${b.brand} (${b.ar}) in Egypt. For each picture that is an ` +
+    "OFFER / deal / combo / promotion banner with a price written on it, read it exactly. Reply JSON " +
+    '{"offers":[{"pic":number,"title":"offer name as written","items":"what it contains, in Arabic","price":number EGP,"old_price":number or null}]}. ' +
+    "Skip pictures with no price, plain food photos, logos and app adverts. Never guess a number you cannot read." });
+  const g = await gemini("You read restaurant offer banners precisely. Prices are in Egyptian pounds; Arabic digits ٠-٩ count.", turns,
+    { json: true, maxTokens: 2000, temperature: 0, timeoutMs: 55_000 });
+  if (!g) return null;
+  let list: any[] = [];
+  try { list = JSON.parse(g.text).offers ?? []; } catch { return null; }
+  const out = [];
+  for (const o of list) {
+    const p = imgs[Number(o.pic)];
+    const price = Number(o.price), old = Number(o.old_price);
+    const title = String(o.title ?? "").trim().slice(0, 120);
+    if (!p || !title || !(price > 0 && price < 20000)) continue;
+    out.push({ id: await idOf(`${b.brand}|${p.src}`), brand: b.brand, title, items: String(o.items ?? "").slice(0, 400) || null,
+      price, old_price: old > price ? old : null, image: p.src, url: p.page, seen_at: new Date().toISOString(), active: true });
+  }
+  return out;
+}
+
 /** pages the CI runner read in a real browser (official site only) → offers */
 export async function ingestBrowserPages(rest: Rest, brand: string, pages: any[]): Promise<Record<string, unknown>> {
   const b = BRANDS.find((x) => x.brand === brand);
@@ -237,12 +275,24 @@ export async function ingestBrowserPages(rest: Rest, brand: string, pages: any[]
     if (offers === null) { aiBusy = true; break; }
     for (const o of offers) if (!found.has(o.id) || (!found.get(o.id).image && o.image)) found.set(o.id, o);
   }
+  // no offers in the page text → read the offer banners (pictures) of the offers pages
+  let banners = 0;
+  if (!found.size && !aiBusy) {
+    const seen = new Set<string>();
+    const pics = (pages ?? []).filter((p) => { try { return new URL(String(p.url)).host.includes(siteHost.split(".")[0]); } catch { return false; } })
+      .sort((x, y) => Number(OFFERISH.test(String(y.url))) - Number(OFFERISH.test(String(x.url))))
+      .flatMap((p) => (Array.isArray(p.imgs) ? p.imgs : []).map((i: any) => ({ src: String(i?.src ?? ""), alt: String(i?.alt ?? ""), page: String(p.url) })))
+      .filter((i) => i.src.startsWith("https://") && !seen.has(i.src) && seen.add(i.src) && !/logo|icon|app-?store|play|badge|flag/i.test(i.src + i.alt));
+    const got = await offersFromBanners(b, pics);
+    if (got === null) aiBusy = true;
+    else { banners = pics.length; for (const o of got) found.set(o.id, o); }
+  }
   if (found.size) await rest("POST", "restaurant_offers", [...found.values()], "return=minimal,resolution=merge-duplicates");
-  if (!aiBusy && ok.length) {
+  if (!aiBusy && (ok.length || banners)) {
     const keep = [...found.keys()];
     await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(brand)}&active=eq.true` + (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
   }
-  const res = `browser: ${pages?.length ?? 0} pages, ${ok.length} with prices${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
+  const res = `browser: ${pages?.length ?? 0} pages, ${ok.length} with prices, ${banners} pictures read${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
   await rest("PATCH", `restaurant_brands?brand=eq.${encodeURIComponent(brand)}`, { last_result: res });
   return { brand, result: res };
 }
