@@ -353,7 +353,7 @@ private fun QuickTiles(onTier: (String?) -> Unit, onFresh: () -> Unit, onCrazy: 
         T("⭐ سوبر ديلز", "خصم 50% وأكتر", listOf(Color(0xFFAD1457), Color(0xFFE0457B))) { onTier("super") },
         T("🆕 نزل حالاً", "أحدث الخصومات", listOf(Color(0xFF4F46E5), Color(0xFF7B61FF))) { onFresh() },
         T("📣 عروض مجمعة", "من جروبات العروض أول بأول", listOf(Color(0xFFB3123A), Color(0xFFE4572E))) { onCrazy(0) },
-        T("🍔 مطاعم مصر", "الأقرب ليك · العروض · أنواع الأكل", listOf(Color(0xFFE07B00), Color(0xFFF2A93B))) { onCrazy(3) },
+        T("🍔 عروض المطاعم", "من المواقع الرسمية للمطاعم", listOf(Color(0xFFE07B00), Color(0xFFF2A93B))) { onCrazy(3) },
         T("🎟️ كوبونات", "أكواد خصم جاهزة", listOf(Color(0xFF0F7B5F), Color(0xFF2BAE87))) { onCrazy(1) },
         T("🎁 هدايا مع الشراء", "1+1 · 2+1 وكل عروض الهدية", listOf(Color(0xFF5B2A86), Color(0xFF8E4FC4))) { onCrazy(2) },
     )

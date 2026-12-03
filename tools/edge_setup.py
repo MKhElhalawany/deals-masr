@@ -205,14 +205,10 @@ create trigger call_scan after insert or update of status on public.orders for e
         S.sql(ref, f"select cron.schedule('{name}', '{when}', $c$select app_private.call_scan('{{\"job\":\"telegram\",\"channel\":\"{ch}\"}}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('categorize-deals', '*/5 * * * *', $c$select public.categorize_by_keywords(5000)$c$)")
     S.sql(ref, "select cron.schedule('compact-price-history', '17 1 * * *', $c$select public.compact_price_history(90)$c$)")
-    for kind in ("restaurant", "fast_food", "cafe"):   # old per-kind jobs (replaced by tiles)
-        S.sql(ref, f"select cron.unschedule('osm-{kind}') from cron.job where jobname = 'osm-{kind}'")
-    for i in range(30):   # restaurants directory (OpenStreetMap), weekly, Friday night, one tile every 3 minutes
-        S.sql(ref, f"select cron.unschedule('osm-{i}') from cron.job where jobname = 'osm-{i}'")
-    for i in range(26):
-        S.sql(ref, f"select cron.schedule('osm-{i}', '{(i * 3) % 60} {2 + (i * 3) // 60} * * 5', $c$select app_private.call_scan('{{\"job\":\"osm\",\"tile\":{i}}}'::jsonb)$c$)")
-    S.sql(ref, "select cron.schedule('osm-ai', '*/4 * * * *', $c$select app_private.call_scan('{\"job\":\"osm_ai\"}'::jsonb) where exists (select 1 from public.restaurants where grp = 'أخرى' and sub is null)$c$)")
-    S.sql(ref, "select cron.schedule('osm-logos', '*/7 * * * *', $c$select app_private.call_scan('{\"job\":\"osm_logos\"}'::jsonb) where exists (select 1 from public.restaurants where logo is null and brand_wikidata is not null)$c$)")
+    # the restaurants directory was removed: drop its jobs
+    S.sql(ref, "select cron.unschedule(jobname) from cron.job where jobname like 'osm-%'")
+    # restaurant offers, only from each restaurant's official website: 4 brands every 2 hours (each brand ~every 12 h)
+    S.sql(ref, "select cron.schedule('rest-offers', '23 */2 * * *', $c$select app_private.call_scan('{\"job\":\"rest_offers\"}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear
@@ -316,43 +312,15 @@ create trigger call_scan after insert or update of status on public.orders for e
             print("Deals bot setup failed:", str(e)[:200])
     else:
         print("TELEGRAM_DEALS_BOT_TOKEN: not set (public deals bot off)")
-    try:   # first fill of the restaurants directory (later the weekly cron keeps it fresh)
-        cnt = (S.sql(ref, "select count(*)::int as n, count(distinct chain)::int as c, "
-                          "coalesce(extract(epoch from now() - max(updated_at)) / 86400, 99)::float as age from public.restaurants") or [{}])[0]
-        print(f"restaurants: {cnt.get('n')} places, {cnt.get('c')} chains, refreshed {cnt.get('age', 99):.1f} days ago")
-        old = (S.sql(ref, "select (max(updated_at) < '2026-12-02 15:40+00')::bool as o from public.restaurants") or [{}])[0].get("o")
-        if (cnt.get("n") or 0) < 1000 or (cnt.get("age") or 99) > 7 or old:   # weekly refresh from the runner (+ once for brand ids)
-            # the runner asks Overpass itself (Supabase's address is refused by the main Overpass server) and hands
-            # the places to the scan function, which classifies and stores them
-            tiles = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "osm_tiles"}, timeout=60).json()["tiles"]
-            ua = {"User-Agent": "Lo2ta-deals-app/1.0 (restaurants directory; github.com/MKhElhalawany/deals-masr)"}
-            for i, t in enumerate(tiles):
-                oq = f'[out:json][timeout:170];area["ISO3166-1"="EG"][admin_level=2]->.eg;nwr["amenity"~"^(restaurant|fast_food|cafe)$"]["name"](area.eg)({t[0]},{t[1]},{t[2]},{t[3]});out center tags;'
-                els, tried = None, []
-                for host in ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
-                             "https://maps.mail.ru/osm/tools/overpass/api/interpreter"):
-                    try:
-                        o = httpx.post(host, data={"data": oq}, headers=ua, timeout=190)
-                        tried.append(f"{host.split('/')[2]} {o.status_code}")
-                        if o.status_code == 200:
-                            j = o.json()
-                            if j.get("elements") or not j.get("remark"):   # a "remark" with no places = the server gave up
-                                els = j.get("elements") or []; break
-                    except Exception as e:
-                        tried.append(f"{host.split('/')[2]} {type(e).__name__}")
-                if els is None:
-                    print(f"osm tile {i}: overpass failed ({', '.join(tried)})"); continue
-                stored = 0
-                for k in range(0, len(els), 3000):
-                    r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret},
-                               json={"job": "osm_ingest", "elements": els[k:k + 3000]}, timeout=120)
-                    stored += (r.json() or {}).get("places", 0) if r.status_code == 200 else 0
-                print(f"osm tile {i}: {len(els)} from overpass, {stored} stored ({tried[-1]})")
-                time.sleep(2)
-            top = S.sql(ref, "select grp, count(*)::int as n from public.restaurants group by 1 order by 2 desc") or []
-            print("restaurant groups:", ", ".join(f"{t['grp']} {t['n']}" for t in top))
+    try:   # restaurant offers from official sites: run once now and show what each site gave
+        r = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "rest_offers", "n": 6}, timeout=160)
+        print(f"restaurant offers run: HTTP {r.status_code} {r.text[:1500]}")
+        rows = S.sql(ref, "select brand, site, coalesce(last_result,'') as r, (select count(*)::int from public.restaurant_offers o "
+                          "where o.brand = b.brand and o.active) as n from public.restaurant_brands b order by brand") or []
+        for t in rows:
+            print(f"  {t['brand']}: {t['site'] or '-'} · {t['n']} offers · {t['r'][:160]}")
     except Exception as e:
-        print("restaurants setup:", str(e)[:200])
+        print("restaurant offers:", str(e)[:200])
     for job in ({"job": "audit", "n": 5}, {"job": "compare", "q": "philips air fryer"},
                 {"job": "webcheck", "q": "Samsung 50 inch Crystal UHD U8000H", "price": 18499}):   # health of the AI audit + live compare
         try:

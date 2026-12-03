@@ -356,49 +356,20 @@ class DealsRepository(
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
 
-    // ───────── restaurants (OpenStreetMap directory on our server)
-    data class RChain(val chain: String, val name: String, val grp: String, val sub: String?, val branches: Int, val km: Double?,
-                      val phone: String?, val offers: Int, val logo: String? = null)
-    data class RBranch(val id: String, val name: String, val lat: Double, val lon: Double, val phone: String?, val address: String?,
-                       val city: String?, val hours: String?, val website: String?, val km: Double?)
-    data class RInfo(val hotline: String?, val phone: String?, val address: String?, val links: List<Triple<String, String, String>>,
-                     val offers: List<Triple<String, String, String>> = emptyList(), val logo: String? = null)
+    // ───────── restaurant offers (read only from each restaurant's official website)
+    data class ROffer(val id: String, val brand: String, val brandAr: String, val logo: String?, val site: String?, val title: String,
+                      val items: String?, val price: Double, val oldPrice: Double?, val image: String?, val url: String, val firstSeen: Long)
 
-    suspend fun restaurantChains(lat: Double?, lon: Double?, grp: String?, sub: String?, q: String?, offersOnly: Boolean): List<RChain> =
-        rows(supabase.rpcWith("restaurant_chains", buildJsonObject {
-            lat?.let { put("p_lat", it) }; lon?.let { put("p_lon", it) }
-            grp?.let { put("p_grp", it) }; sub?.let { put("p_sub", it) }
-            q?.takeIf { it.isNotBlank() }?.let { put("p_q", it.trim()) }
-            put("p_offers", offersOnly); put("p_limit", 120)
-        })).map {
-            RChain(it.str("chain").orEmpty(), it.str("chain_name").orEmpty(), it.str("grp").orEmpty(), it.str("sub"),
-                (it["branches"] as? JsonPrimitive)?.intOrNull ?: 1, it.num("nearest_km"), it.str("phone"), (it["offers"] as? JsonPrimitive)?.intOrNull ?: 0, it.str("logo"))
-        }
-
-    suspend fun restaurantBranches(chain: String, lat: Double?, lon: Double?): List<RBranch> =
-        rows(supabase.rpcWith("restaurant_branches", buildJsonObject {
-            put("p_chain", chain); lat?.let { put("p_lat", it) }; lon?.let { put("p_lon", it) }
-        })).map {
-            RBranch(it.str("id").orEmpty(), it.str("name").orEmpty(), it.num("lat") ?: 0.0, it.num("lon") ?: 0.0, it.str("phone"),
-                it.str("address"), it.str("city"), it.str("opening_hours"), it.str("website"), it.num("km"))
-        }
-
-    suspend fun restaurantInfo(name: String): RInfo {
-        val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "restaurant_info"); put("name", name) })).jsonObject
-        fun list(k: String) = (o[k] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
-            (e as? JsonObject)?.let { x -> x.str("url")?.let { u -> Triple(x.str("title").orEmpty(), u, x.str("snippet").orEmpty()) } }
-        }
-        return RInfo(o.str("hotline"), o.str("phone"), o.str("address"), list("links"), list("offers"), o.str("logo"))
-    }
-
-    data class MenuItem(val section: String, val name: String, val price: Double, val note: String)
-    data class RMenu(val items: List<MenuItem>, val source: String?, val sourceTitle: String?, val at: Long)
-
-    suspend fun restaurantMenu(name: String): RMenu {
-        val o = json.parseToJsonElement(supabase.fnSlow("api", buildJsonObject { put("action", "restaurant_menu"); put("name", name) })).jsonObject
-        return RMenu((o["items"] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { e ->
-            (e as? JsonObject)?.let { x -> x.num("price")?.let { p -> MenuItem(x.str("section").orEmpty(), x.str("name").orEmpty(), p, x.str("note").orEmpty()) } }
-        }, o.str("source"), o.str("source_title"), epoch(o.str("at")))
+    suspend fun restaurantOffers(): List<ROffer> {
+        val brands = rows(supabase.select("restaurant_brands", "select=brand,brand_ar,logo,site")).associateBy { it.str("brand").orEmpty() }
+        return rows(supabase.select("restaurant_offers", "select=id,brand,title,items,price,old_price,image,url,first_seen&active=eq.true&order=first_seen.desc&limit=300"))
+            .mapNotNull {
+                val br = it.str("brand") ?: return@mapNotNull null
+                val b = brands[br]
+                ROffer(it.str("id").orEmpty(), br, b?.str("brand_ar") ?: br, b?.str("logo"), b?.str("site"), it.str("title").orEmpty(),
+                    it.str("items"), it.num("price") ?: return@mapNotNull null, it.num("old_price"), it.str("image"), it.str("url").orEmpty(),
+                    epoch(it.str("first_seen")))
+            }
     }
 
     /** Health of the server worker per store (admin screen). */

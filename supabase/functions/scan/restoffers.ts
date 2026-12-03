@@ -1,0 +1,200 @@
+// Restaurant offers — ONLY from each restaurant's official website.
+// 1) the official site is found once on Google Egypt (its domain must carry the brand's name) and kept;
+// 2) once a week the offer pages on that site are found (site: search + the site's own links that say offers/deals);
+// 3) every run, those pages are read (only where robots.txt allows) and the free AI lists the offers exactly as the
+//    site shows them: title, what's inside, price, old price, the offer picture and the link. Nothing is invented:
+//    an offer needs a price written on the page and a picture/link from that same site.
+import { Robots } from "../_shared/robots.ts";
+import { gemini } from "../_shared/gemini.ts";
+
+type Rest = (method: string, path: string, body?: unknown, prefer?: string) => Promise<any>;
+
+/** big chains in Egypt: brand, Arabic name, words its official domain must contain, a known site when we have it */
+export const BRANDS: { brand: string; ar: string; dom: RegExp; site?: string }[] = [
+  { brand: "KFC", ar: "كنتاكي", dom: /kfc/i },
+  { brand: "McDonald's", ar: "ماكدونالدز", dom: /mcdonalds|mcdelivery/i, site: "https://mcdonalds.eg" },
+  { brand: "Pizza Hut", ar: "بيتزا هت", dom: /pizzahut/i, site: "https://www.egypt.pizzahut.me" },
+  { brand: "Hardee's", ar: "هارديز", dom: /hardees/i },
+  { brand: "Burger King", ar: "برجر كينج", dom: /burgerking|bk/i },
+  { brand: "Domino's", ar: "دومينوز", dom: /dominos/i },
+  { brand: "Papa John's", ar: "بابا جونز", dom: /papajohns/i },
+  { brand: "Buffalo Burger", ar: "بافلو برجر", dom: /buffalo/i },
+  { brand: "Cook Door", ar: "كوك دور", dom: /cookdoor/i },
+  { brand: "Mo'men", ar: "مؤمن", dom: /momen/i },
+  { brand: "Bazooka", ar: "بازوكا", dom: /bazooka/i },
+  { brand: "Wimpy", ar: "ويمبي", dom: /wimpy/i },
+  { brand: "Chicken Fil", ar: "تشيكن فيل", dom: /chickenfil/i },
+  { brand: "Willy's Kitchen", ar: "ويليز كيتشن", dom: /willys/i },
+  { brand: "Little Caesars", ar: "ليتل سيزرز", dom: /littlecaesars/i },
+  { brand: "Texas Chicken", ar: "تكساس تشيكن", dom: /texaschicken/i },
+  { brand: "Popeyes", ar: "بوبايز", dom: /popeyes/i },
+  { brand: "Subway", ar: "صب واي", dom: /subway/i },
+  { brand: "Dunkin'", ar: "دانكن", dom: /dunkin/i },
+  { brand: "Abou Tarek", ar: "كشري أبو طارق", dom: /aboutarek|abou-?tarek/i },
+  { brand: "Hadramout Antar", ar: "حضرموت عنتر", dom: /hadramout|antar/i },
+  { brand: "Zooba", ar: "زوبا", dom: /zooba/i },
+  { brand: "Gad", ar: "جاد", dom: /gad/i },
+  { brand: "Sbarro", ar: "سبارو", dom: /sbarro/i },
+];
+
+const UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+const NOT_OFFICIAL = /talabat|elmenus|otlob|facebook|instagram|tiktok|youtube|twitter|x\.com|wikipedia|yellowpages|tripadvisor|apps\.apple|play\.google|linkedin|zomato|ubereats|menu|wanderlog|cairo360|enterprise/i;
+const OFFERISH = /offer|deal|promo|combo|bundle|عرض|عروض|خصم|كومبو|وفر/i;
+
+const serper = async (q: string) => {
+  const key = Deno.env.get("SERPER_API_KEY");
+  if (!key) return [];
+  const r = await fetch("https://google.serper.dev/search", { method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { "X-API-KEY": key, "Content-Type": "application/json" }, body: JSON.stringify({ q, gl: "eg", hl: "ar", num: 10 }) })
+    .then((x) => x.ok ? x.json() : null).catch(() => null);
+  return (r?.organic ?? []) as { link: string; title: string; snippet?: string }[];
+};
+
+const robotsCache = new Map<string, Robots>();
+async function allowed(url: string): Promise<boolean> {
+  const u = new URL(url);
+  let rb = robotsCache.get(u.host);
+  if (!rb) {
+    const r = await fetch(`${u.origin}/robots.txt`, { signal: AbortSignal.timeout(5000), headers: { "User-Agent": UA } }).catch(() => null);
+    if (!r || r.status >= 500) return false;          // unknown rules: don't read
+    rb = new Robots(r.ok ? await r.text() : "");
+    robotsCache.set(u.host, rb);
+  }
+  return rb.ok(url);
+}
+
+async function getPage(url: string): Promise<{ html: string; url: string } | null> {
+  if (!(await allowed(url).catch(() => false))) return null;
+  const r = await fetch(url, { signal: AbortSignal.timeout(12000), redirect: "follow",
+    headers: { "User-Agent": UA, "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8", Accept: "text/html,application/xhtml+xml" } }).catch(() => null);
+  if (!r?.ok || !/html/i.test(r.headers.get("content-type") ?? "")) return null;
+  return { html: (await r.text()).slice(0, 3_000_000), url: r.url || url };
+}
+
+const abs = (src: string, base: string) => { try { return new URL(src, base).toString(); } catch { return null; } };
+
+/** what the AI gets from a page: visible text, the pictures (src + alt), links, and embedded JSON (Next.js / JSON-LD) */
+function digest(html: string, base: string) {
+  const imgs = [...html.matchAll(/<img\b[^>]*>/gi)].map((m) => {
+    const tag = m[0];
+    const src = tag.match(/\b(?:data-src|src)="([^"]+)"/i)?.[1];
+    return src ? { src: abs(src, base), alt: (tag.match(/\balt="([^"]*)"/i)?.[1] ?? "").slice(0, 80) } : null;
+  }).filter((x): x is { src: string; alt: string } => !!x?.src && !/\.svg|sprite|icon|logo|pixel|1x1/i.test(x.src)).slice(0, 80);
+  const links = [...html.matchAll(/<a\b[^>]*href="([^"#]+)"[^>]*>([\s\S]{0,200}?)<\/a>/gi)]
+    .map((m) => ({ href: abs(m[1], base), text: m[2].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) }))
+    .filter((l) => l.href && l.href.startsWith("http")).slice(0, 150);
+  const json = [...html.matchAll(/<script[^>]*(?:application\/ld\+json|id="__NEXT_DATA__"|id="__NUXT_DATA__")[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map((m) => m[1]).join("\n").slice(0, 30_000);
+  const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ")
+    .replace(/<(br|\/p|\/li|\/h\d|\/div|\/section|\/article)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 20_000);
+  const og = html.match(/property="og:image"\s+content="([^"]+)"/i)?.[1] ?? null;
+  return { imgs, links, json, text, og };
+}
+
+async function findSite(b: (typeof BRANDS)[number]): Promise<string | null> {
+  if (b.site) return b.site;
+  const hits = [...await serper(`${b.brand} مصر الموقع الرسمي`), ...await serper(`${b.ar} مصر اطلب اونلاين`)];
+  for (const h of hits) {
+    try {
+      const u = new URL(h.link);
+      if (b.dom.test(u.host) && !NOT_OFFICIAL.test(u.host) && (/\.eg$|egypt|\.com$|\.me$/.test(u.host))) return u.origin;
+    } catch { /* next */ }
+  }
+  return null;
+}
+
+async function findOfferPages(site: string, b: (typeof BRANDS)[number]): Promise<string[]> {
+  const host = new URL(site).host.replace(/^www\./, "");
+  const pages = new Set<string>();
+  for (const h of await serper(`site:${host} عروض OR offers OR deals`)) {
+    try { if (new URL(h.link).host.replace(/^www\./, "") === host) pages.add(h.link); } catch { /* skip */ }
+  }
+  const home = await getPage(site);
+  if (home) {
+    for (const l of digest(home.html, home.url).links)
+      try { if (new URL(l.href!).host.replace(/^www\./, "") === host && OFFERISH.test(`${l.href} ${l.text}`)) pages.add(l.href!); } catch { /* skip */ }
+    pages.add(home.url);   // home pages often carry the offers banner too
+  }
+  for (const p of ["/offers", "/deals", "/en/offers", "/ar/offers", "/promotions"]) pages.add(site.replace(/\/$/, "") + p);
+  return [...pages].slice(0, 8);
+}
+
+const idOf = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)))]
+  .slice(0, 10).map((x) => x.toString(16).padStart(2, "0")).join("");
+
+async function offersFromPage(b: (typeof BRANDS)[number], page: { html: string; url: string }) {
+  const d = digest(page.html, page.url);
+  if (d.text.length < 200 && d.json.length < 200) return [];
+  const g = await gemini("You read a restaurant's OFFICIAL website page and list its current OFFERS / deals / combos / promotions " +
+    "(things with a special price or a bundle) — not the normal menu. Use only what the page shows: never invent anything. " +
+    'Reply JSON {"offers":[{"title":"offer name as on the site","items":"what the offer contains, in Arabic","price":number EGP,' +
+    '"old_price":number or null (only if the page shows the price before the discount),"image":"one of the given image URLs that shows this offer or null",' +
+    '"url":"the link on the page for this offer or null"}]}. Skip an offer if the page shows no price for it. ' +
+    'If the page has no offers reply {"offers":[]}.',
+    [{ role: "user", text: JSON.stringify({ restaurant: `${b.brand} (${b.ar})`, page: page.url, text: d.text, images: d.imgs,
+      links: d.links.filter((l) => OFFERISH.test(`${l.href} ${l.text}`)).slice(0, 40), embedded_json: d.json }) }],
+    { json: true, maxTokens: 4000, temperature: 0 });
+  if (!g) return null;   // AI busy: try later, don't drop offers
+  let list: any[] = [];
+  try { list = JSON.parse(g.text).offers ?? []; } catch { return null; }
+  const imgSet = new Set(d.imgs.map((i) => i.src));
+  const site = new URL(page.url).host.replace(/^www\./, "");
+  const sameSite = (u: string | null) => { try { return !!u && new URL(u).host.replace(/^www\./, "").endsWith(site.split(".").slice(-2).join(".")); } catch { return false; } };
+  const out = [];
+  for (const o of list.slice(0, 30)) {
+    const price = Number(o.price), old = Number(o.old_price);
+    const title = String(o.title ?? "").trim().slice(0, 120);
+    if (!title || !(price > 0 && price < 20000)) continue;
+    // the picture must be one the page itself shows (or the page's own share picture); the link must be on the official site
+    const image = typeof o.image === "string" && (imgSet.has(o.image) || o.image === d.og) ? o.image : null;
+    const url = typeof o.url === "string" && sameSite(o.url) ? o.url : page.url;
+    out.push({ id: await idOf(`${b.brand}|${title.toLowerCase()}|${price}`), brand: b.brand, title, items: String(o.items ?? "").slice(0, 400) || null,
+      price, old_price: old > price ? old : null, image: image ?? d.og, url, seen_at: new Date().toISOString(), active: true });
+  }
+  return out;
+}
+
+export async function runRestaurantOffers(rest: Rest, n = 4): Promise<Record<string, unknown>> {
+  // make sure every brand has a row, then take the ones checked longest ago
+  await rest("POST", "restaurant_brands", BRANDS.map((b) => ({ brand: b.brand, brand_ar: b.ar })), "return=minimal,resolution=ignore-duplicates");
+  const rows: any[] = await rest("GET", `restaurant_brands?select=*&order=checked_at.asc.nullsfirst&limit=${n}`, undefined, "");
+  const report: Record<string, string> = {};
+  for (const row of rows ?? []) {
+    const b = BRANDS.find((x) => x.brand === row.brand);
+    if (!b) continue;
+    let site: string | null = row.site, pages: string[] = row.offer_pages ?? [];
+    const patch: Record<string, unknown> = { checked_at: new Date().toISOString() };
+    try {
+      if (!site) { site = await findSite(b); patch.site = site; if (site) patch.logo = `https://www.google.com/s2/favicons?sz=128&domain=${new URL(site).host}`; }
+      if (!site) { patch.last_result = "official site not found"; continue; }
+      if (!pages.length || !row.pages_at || Date.now() - Date.parse(row.pages_at) > 7 * 86400_000) {
+        pages = await findOfferPages(site, b); patch.offer_pages = pages; patch.pages_at = new Date().toISOString();
+      }
+      const found = new Map<string, any>();
+      let read = 0, blocked = 0, aiBusy = false;
+      for (const p of pages) {
+        const page = await getPage(p);
+        if (!page) { blocked++; continue; }
+        read++;
+        const offers = await offersFromPage(b, page);
+        if (offers === null) { aiBusy = true; continue; }
+        for (const o of offers) if (!found.has(o.id) || (!found.get(o.id).image && o.image)) found.set(o.id, o);
+      }
+      if (found.size) await rest("POST", "restaurant_offers", [...found.values()], "return=minimal,resolution=merge-duplicates");
+      // offers the site no longer shows are switched off (only after a full, successful read)
+      if (!aiBusy && read > 0) {
+        const keep = [...found.keys()];
+        await rest("PATCH", `restaurant_offers?brand=eq.${encodeURIComponent(b.brand)}&active=eq.true` +
+          (keep.length ? `&id=not.in.(${keep.join(",")})` : ""), { active: false });
+      }
+      patch.last_result = `${pages.length} pages, ${read} read, ${blocked} not readable (robots/JS/missing)${aiBusy ? ", AI busy" : ""}, ${found.size} offers`;
+    } catch (e) {
+      patch.last_result = `error: ${String(e).slice(0, 120)}`;
+    } finally {
+      report[b.brand] = String(patch.last_result ?? "");
+      await rest("PATCH", `restaurant_brands?brand=eq.${encodeURIComponent(b.brand)}`, patch).catch(() => {});
+    }
+  }
+  return report;
+}

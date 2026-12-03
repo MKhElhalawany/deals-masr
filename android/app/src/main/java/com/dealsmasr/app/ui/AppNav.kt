@@ -162,18 +162,7 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
                     onOpenCategory = { nav.navigate("category/${URLEncoder.encode(it, "UTF-8")}") { popUpTo("category/{c}") { inclusive = true } } },
                     onMenu = { scope.launch { drawer.open() } })
             }
-            composable("restaurants") {
-                com.dealsmasr.app.ui.restaurants.RestaurantsScreen(onBack = { nav.popBackStack() },
-                    onChain = { ch, n, lg, g -> nav.navigate("restaurant/${URLEncoder.encode(ch, "UTF-8")}?n=${URLEncoder.encode(n, "UTF-8")}" +
-                        "&l=${URLEncoder.encode(lg.orEmpty(), "UTF-8")}&g=${URLEncoder.encode(g, "UTF-8")}") },
-                    onOffers = { nav.navigate("crazy?f=3") })
-            }
-            composable("restaurant/{ch}?n={n}&l={l}&g={g}", arguments = listOf(navArgument("n") { type = NavType.StringType; defaultValue = "" },
-                navArgument("l") { type = NavType.StringType; defaultValue = "" }, navArgument("g") { type = NavType.StringType; defaultValue = "" })) { e ->
-                fun arg(k: String) = java.net.URLDecoder.decode(e.arguments?.getString(k).orEmpty(), "UTF-8")
-                com.dealsmasr.app.ui.restaurants.RestaurantChainScreen(arg("ch"), arg("n"), onBack = { nav.popBackStack() },
-                    logo = arg("l").ifBlank { null }, grp = arg("g").ifBlank { null })
-            }
+            composable("restaurants") { com.dealsmasr.app.ui.restaurants.RestaurantsScreen(onBack = { nav.popBackStack() }) }
             composable("crazy?f={f}", arguments = listOf(navArgument("f") { type = NavType.IntType; defaultValue = 0 })) { e ->
                 com.dealsmasr.app.ui.browse.CrazyDealsScreen(e.arguments?.getInt("f") ?: 0, onBack = { nav.popBackStack() })
             }

@@ -279,99 +279,6 @@ async function expand(b: any) {
   return { groups };
 }
 
-// ───────── restaurants: hotline + menu / offers pages for a chain (Google Egypt via Serper, cached 24 h; links only, no scraping)
-const restInfoCache = new Map<string, { at: number; v: unknown }>();
-async function restaurantInfo(b: any) {
-  const name = String(b.name ?? "").trim().slice(0, 60);
-  if (name.length < 2) return { error: "اسم المطعم ناقص" };
-  const c = restInfoCache.get(name);
-  if (c && Date.now() - c.at < 24 * 3600_000) return c.v;
-  const key = Deno.env.get("SERPER_API_KEY");
-  if (!key) return { hotline: null, links: [] };
-  const call = (q: string) => fetch("https://google.serper.dev/search", { method: "POST", signal: AbortSignal.timeout(7000),
-    headers: { "X-API-KEY": key, "Content-Type": "application/json" }, body: JSON.stringify({ q, gl: "eg", hl: "ar", num: 10 }) })
-    .then((x) => x.ok ? x.json() : null).catch(() => null);
-  const [menu, offers] = await Promise.all([call(`${name} منيو أسعار رقم الخط الساخن`), call(`عروض ${name} اليوم`)]);
-  const items: any[] = [...(menu?.organic ?? []), ...(offers?.organic ?? [])];
-  // the restaurant's current offers as Google Egypt shows them (newest pages first when dated)
-  const offerLinks = (offers?.organic ?? []).filter((o: any) => typeof o.link === "string" && o.link.startsWith("https://") &&
-      /عرض|عروض|خصم|offer|deal|promo|%/i.test(`${o.title ?? ""} ${o.snippet ?? ""}`))
-    .slice(0, 8).map((o: any) => ({ title: String(o.title ?? "").slice(0, 90), url: o.link, snippet: String(o.snippet ?? "").slice(0, 200), date: o.date ?? null }));
-  const kg = menu?.knowledgeGraph ?? {};
-  const text = items.map((o) => `${o.title ?? ""} ${o.snippet ?? ""}`).join(" ") + " " + JSON.stringify(kg);
-  const hotline = (text.replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).match(/(?<!\d)(1[5-9]\d{3})(?!\d)/) ?? [])[1] ?? null;
-  const seen = new Set<string>();
-  const links = (menu?.organic ?? []).filter((o: any) => typeof o.link === "string" && o.link.startsWith("https://") && !seen.has(o.link) && seen.add(o.link) &&
-      !/facebook\.com\/(sharer|login)|youtube|tiktok/.test(o.link))
-    .slice(0, 10).map((o: any) => ({ title: String(o.title ?? "").slice(0, 90), url: o.link, snippet: String(o.snippet ?? "").slice(0, 160) }));
-  const logo = typeof kg.imageUrl === "string" && kg.imageUrl.startsWith("https://") ? kg.imageUrl : null;
-  if (logo) await rest("PATCH", `restaurants?chain_name=eq.${enc(name)}&logo=is.null`, { logo }, "return=minimal").catch(() => {});
-  const v = { hotline, links, offers: offerLinks, logo, phone: kg.phone ?? null, address: kg.address ?? null, rating: kg.rating ?? null };
-  if (restInfoCache.size > 1000) restInfoCache.clear();
-  restInfoCache.set(name, { at: Date.now(), v });
-  return v;
-}
-
-// ───────── restaurant menu: Google Egypt → pages that robots.txt allows us to read → the AI lists the dishes and prices.
-// Cached a week per chain. Prices are what that page shows (may be old) — the app always shows the source and date.
-const UA_MENU = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
-const robotsMenu = new Map<string, Robots>();
-async function readAllowed(url: string): Promise<string | null> {
-  let u: URL; try { u = new URL(url); } catch { return null; }
-  let rb = robotsMenu.get(u.host);
-  if (!rb) {
-    const r = await fetch(`${u.origin}/robots.txt`, { signal: AbortSignal.timeout(4000), headers: { "User-Agent": UA_MENU } }).catch(() => null);
-    if (!r || (!r.ok && r.status >= 500)) return null;
-    rb = new Robots(r.ok ? await r.text() : ""); robotsMenu.set(u.host, rb);
-  }
-  if (!rb.ok(url)) return null;
-  const r = await fetch(url, { signal: AbortSignal.timeout(7000), headers: { "User-Agent": UA_MENU, "Accept-Language": "ar-EG,ar;q=0.9,en;q=0.8" } }).catch(() => null);
-  if (!r?.ok || !/html/i.test(r.headers.get("content-type") ?? "")) return null;
-  const html = (await r.text()).slice(0, 2_000_000);
-  const text = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<noscript[\s\S]*?<\/noscript>/gi, " ")
-    .replace(/<(br|\/p|\/li|\/tr|\/h\d|\/div)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim();
-  return text.length > 300 ? text.slice(0, 24_000) : null;
-}
-async function restaurantMenu(b: any) {
-  const name = String(b.name ?? "").trim().slice(0, 60);
-  if (name.length < 2) return { error: "اسم المطعم ناقص" };
-  const cached = (await rest("GET", `restaurant_menus?select=items,source_url,source_title,fetched_at&name=eq.${enc(name)}`).catch(() => []))[0];
-  if (cached && Date.now() - Date.parse(cached.fetched_at) < 7 * 86400_000)
-    return { items: cached.items, source: cached.source_url, source_title: cached.source_title, at: cached.fetched_at };
-  const key = Deno.env.get("SERPER_API_KEY");
-  if (!key) return { items: [] };
-  const s = await fetch("https://google.serper.dev/search", { method: "POST", signal: AbortSignal.timeout(7000),
-    headers: { "X-API-KEY": key, "Content-Type": "application/json" },
-    body: JSON.stringify({ q: `منيو ${name} بالأسعار`, gl: "eg", hl: "ar", num: 10 }) }).then((x) => x.ok ? x.json() : null).catch(() => null);
-  const links: { link: string; title: string }[] = (s?.organic ?? []).filter((o: any) => typeof o.link === "string" && o.link.startsWith("https://") &&
-    !/facebook|instagram|tiktok|youtube|twitter|x\.com/.test(o.link)).slice(0, 5);
-  // read the candidate pages in parallel (only where robots.txt allows), keep the 2 with most prices in them
-  const pages = (await Promise.all(links.map(async (l) => ({ ...l, text: await within(readAllowed(l.link), 9000, null) }))))
-    .filter((p) => p.text).map((p) => ({ ...p, prices: (p.text!.match(/\d{2,4}(?:\.\d{1,2})?\s*(?:ج|جنيه|EGP|LE|L\.E)/gi) ?? []).length }))
-    .sort((a, b) => b.prices - a.prices).slice(0, 2);
-  let best: { items: any[]; url: string; title: string } | null = null;
-  for (const p of pages) {
-    if (p.prices < 5) continue;
-    const g = await within(gemini("You extract a restaurant menu from a web page's text. Only items of the restaurant named by the user " +
-      "(ignore other restaurants, ads, comments). Reply JSON {\"items\":[{\"section\":\"section name in Arabic\",\"name\":\"dish\"," +
-      "\"price\":number in EGP,\"note\":\"size/details or empty\"}]} — at most 120 items, prices exactly as written on the page; " +
-      "never invent a price. If the page has no menu with prices for this restaurant reply {\"items\":[]}.",
-      [{ role: "user", text: `Restaurant: ${name}\nPage: ${p.title}\n\n${p.text}` }], { json: true, maxTokens: 6000, temperature: 0 }), 25000, null);
-    if (!g) continue;
-    try {
-      const items = (JSON.parse(g.text).items ?? []).filter((i: any) => i && typeof i.name === "string" && Number(i.price) > 0 && Number(i.price) < 100000)
-        .slice(0, 120).map((i: any) => ({ section: String(i.section ?? "").slice(0, 40), name: String(i.name).slice(0, 80),
-          price: Number(i.price), note: String(i.note ?? "").slice(0, 60) }));
-      if (items.length >= 5 && (!best || items.length > best.items.length)) best = { items, url: p.link, title: p.title };
-      if (best && best.items.length >= 25) break;
-    } catch { /* next page */ }
-  }
-  const row = { name, items: best?.items ?? [], source_url: best?.url ?? null, source_title: best?.title?.slice(0, 120) ?? null, fetched_at: new Date().toISOString() };
-  if (best) await rest("POST", "restaurant_menus", [row], "return=minimal,resolution=merge-duplicates").catch(() => {});
-  return { items: row.items, source: row.source_url, source_title: row.source_title, at: row.fetched_at };
-}
-
 async function verify(dealId: string) {
   const d = (await rest("GET", `deals?select=${COLS}&id=eq.${enc(dealId)}`))[0];
   if (!d) return { error: "العرض ده مبقاش موجود" };
@@ -679,8 +586,6 @@ Deno.serve(async (req) => {
     const b = await req.json().catch(() => ({}));
     let out: unknown;
     if (b.action === "search") out = await search(b, uid);
-    else if (b.action === "restaurant_menu") out = await restaurantMenu(b);
-    else if (b.action === "restaurant_info") out = await restaurantInfo(b);
     else if (b.action === "verify") out = await verify(String(b.deal_id ?? ""));
     else if (b.action === "chat") out = await chat(b, uid);
     else if (b.action === "status") out = { ai: geminiConfigured() };
