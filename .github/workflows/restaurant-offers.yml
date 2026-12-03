@@ -21,4 +21,5 @@ jobs:
       - run: pip install httpx playwright && python -m playwright install --with-deps chromium
       - env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          DEBUG_PAGES: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
         run: python tools/rest_offers_browser.py

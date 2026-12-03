@@ -91,6 +91,9 @@ def main():
                             pages.append(h)
                     d["url"] = page.url
                     got.append(d)
+                    if os.environ.get("DEBUG_PAGES"):
+                        t = " ".join(d["text"].split())
+                        print(f"    · {page.url} · {len(t)} chars · {len(d['imgs'])} pics · {t[:700]}")
                 except Exception as e:
                     print(f"  {b['brand']}: {pg} → {type(e).__name__}")
                 finally:
