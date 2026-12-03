@@ -40,7 +40,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon bundleRelease assembleRelease -PapiBaseUrl="${{ vars.API_BASE_URL }}"
-      - name: Publish (not as "latest": customers keep updating from the normal APK)
+      - name: "Publish (not marked latest, customers keep updating from the normal APK)"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
