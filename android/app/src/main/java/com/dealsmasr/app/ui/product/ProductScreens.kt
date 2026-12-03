@@ -118,7 +118,12 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
             navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
             actions = {
                 deal?.let { d ->
-                    IconButton(onClick = { shareText(ctx, "${d.title}\n${Money.egp(d.currentPrice)}" + (if (d.hasOriginal) " بدل ${Money.egp(d.originalPrice)}" else "") + " (-${d.discountPct.toInt()}%)\n${d.url}") }) {
+                    IconButton(onClick = {
+                        val text = "${d.title}\n${Money.egp(d.currentPrice)}" + (if (d.hasOriginal) " بدل ${Money.egp(d.originalPrice)}" else "") +
+                            " (-${d.discountPct.toInt()}%)\n${com.dealsmasr.app.core.Affiliate.wrap(d.url)}\n\n🔥 لقيته على «لُقطة» — أكبر خصومات مصر + شي إن لحد بابك:\n$APP_LINK"
+                        scope.launch { com.dealsmasr.app.core.ShareCard.share(ctx, d.title, d.imageUrl, d.currentPrice,
+                            d.originalPrice.takeIf { d.hasOriginal }, d.discountPct.toInt(), d.marketplaceName, text) }
+                    }) {
                         Icon(Icons.Outlined.Share, "مشاركة")
                     }
                     val fav = d.id in favIds

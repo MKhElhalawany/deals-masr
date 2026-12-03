@@ -54,6 +54,9 @@ class Interests(private val settings: SettingsStore, private val json: Json) {
 
     suspend fun hasData() = lock.withLock { load().isNotEmpty() }
 
+    /** first-run choice «بتهتم بإيه؟»: a strong start for «مختار ليك» */
+    suspend fun seed(mainCategories: List<String>) = bump(mainCategories.map { "main:$it" }, 6.0)
+
     /** Deals ranked by what this user tends to open, with discount as a tie-breaker. */
     suspend fun recommend(deals: List<DealDto>, n: Int): List<DealDto> {
         val m = lock.withLock { HashMap(load()) }

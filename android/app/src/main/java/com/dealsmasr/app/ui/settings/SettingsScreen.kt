@@ -87,6 +87,12 @@ fun SettingsScreen(onBack: () -> Unit, onAdminOrders: () -> Unit = {}) {
                     OutlinedButton(onClick = { scope.launch { c.auth.signOut() } }) { Text("تسجيل الخروج") }
                 }
             }
+            Section("👥 ادعي صحابك") {
+                Text("كل ما صحابك يستخدموا لُقطة، العروض اللي بيشاركوها والتصويت بيبقى أحسن للكل.", style = MaterialTheme.typography.bodySmall)
+                Button(onClick = {
+                    com.dealsmasr.app.ui.product.shareText(ctx, "بقيت بلاقي أكبر خصومات مصر في مكان واحد ⚡ نزّل «لُقطة» وجرّب:")
+                }, modifier = Modifier.fillMaxWidth()) { Text("ابعت الدعوة على واتساب أو أي مكان") }
+            }
             Section("الإشعارات") {
                 Toggle("نبهني بالعروض الجديدة", st.notificationsEnabled) { on ->
                     if (on && Build.VERSION.SDK_INT >= 33 && !Notifier.canNotify(ctx)) permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

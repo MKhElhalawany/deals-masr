@@ -99,6 +99,7 @@ class SettingsStore(private val context: Context, private val json: Json) {
         val lastFullSync = longPreferencesKey("deals_last_full_sync_v2")
         val language = stringPreferencesKey("ui_language")
         val interests = stringPreferencesKey("learned_interests")
+        val onboarded = booleanPreferencesKey("onboarded_interests")
         val crazyNotify = booleanPreferencesKey("crazy_notify")
         val crazySeen = longPreferencesKey("crazy_last_seen")
     }
@@ -163,6 +164,8 @@ class SettingsStore(private val context: Context, private val json: Json) {
     suspend fun setLanguage(v: String) = context.dataStore.edit { it[K.language] = if (v == "en") "en" else "ar" }
     /** learned interest weights (JSON map "kind:value" → score), kept only on this phone */
     suspend fun interests(): String = context.dataStore.data.first()[K.interests].orEmpty()
+    suspend fun onboarded(): Boolean = context.dataStore.data.first()[K.onboarded] == true
+    suspend fun setOnboarded() = context.dataStore.edit { it[K.onboarded] = true }
     suspend fun setInterests(v: String) = context.dataStore.edit { it[K.interests] = v }
     suspend fun setPhoneAssist(v: Boolean) = context.dataStore.edit { it[K.phoneAssist] = v }
     suspend fun setNotifyMinPct(v: Int) = context.dataStore.edit { it[K.notifyMin] = v }

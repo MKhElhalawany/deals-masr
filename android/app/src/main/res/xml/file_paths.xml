@@ -3,4 +3,5 @@
     <files-path name="shein_images" path="shein/" />
     <cache-path name="diagnostics" path="diag/" />
     <cache-path name="photos" path="photos/" />
+    <cache-path name="share" path="share/" />
 </paths>

@@ -136,6 +136,14 @@ fun HomeScreen(
     val vm = appViewModel { DealsViewModel(it.deals, it.settings) }
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshIfStale() }
+    // first run: «بتهتم بإيه؟» → a personal «مختار ليك» from day one
+    val app = com.dealsmasr.app.ui.appContainer()
+    var askInterests by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { askInterests = !app.settings.onboarded() }
+    if (askInterests) InterestsSheet { picked ->
+        askInterests = false
+        vm.viewModelScope.launch { if (picked.isNotEmpty()) app.interests.seed(picked); app.settings.setOnboarded() }
+    }
     val container = com.dealsmasr.app.ui.appContainer()
     // computed once per data change (not on every redraw — sorting thousands of deals made scrolling heavy)
     val tierLists = remember(s.deals, s.tiers) {
@@ -370,6 +378,30 @@ private fun QuickTiles(onTier: (String?) -> Unit, onFresh: () -> Unit, onCrazy: 
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun InterestsSheet(onDone: (List<String>) -> Unit) {
+    val picked = remember { androidx.compose.runtime.mutableStateListOf<String>() }
+    val emoji = mapOf("ملابس" to "👕", "إلكترونيات" to "📱", "أجهزة منزلية" to "🧺", "البيت والمطبخ" to "🍳", "جمال وعناية" to "💄",
+        "صحة ورياضة" to "🏋️", "أطفال ولعب" to "🧸", "سوبرماركت" to "🛒", "عربيات" to "🚗", "كتب ومكتبة" to "📚", "حيوانات أليفة" to "🐾")
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = { onDone(picked.toList()) }) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("أهلاً بيك في لُقطة ⚡", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("بتهتم بإيه؟ اختار كام حاجة ونجهزلك «مختار ليك» على ذوقك.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                com.dealsmasr.app.ui.browse.CATEGORY_MENU.forEach { (main, _) ->
+                    androidx.compose.material3.FilterChip(main in picked, { if (main in picked) picked.remove(main) else picked.add(main) },
+                        label = { Text("${emoji[main] ?: "✨"} $main") })
+                }
+            }
+            androidx.compose.material3.Button(onClick = { onDone(picked.toList()) }, Modifier.fillMaxWidth().height(50.dp)) {
+                Text(if (picked.isEmpty()) "تخطي" else "يلا بينا (${picked.size})")
             }
         }
     }
