@@ -208,7 +208,7 @@ create trigger call_scan after insert or update of status on public.orders for e
     # the restaurants directory was removed: drop its jobs
     S.sql(ref, "select cron.unschedule(jobname) from cron.job where jobname like 'osm-%'")
     # restaurant offers, only from each restaurant's official website: 4 brands every 2 hours (each brand ~every 12 h)
-    S.sql(ref, "select cron.schedule('rest-offers', '23 * * * *', $c$select app_private.call_scan('{\"job\":\"rest_offers\"}'::jsonb)$c$)")
+    S.sql(ref, "select cron.schedule('rest-offers', '23,53 * * * *', $c$select app_private.call_scan('{\"job\":\"rest_offers\"}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear

@@ -2,7 +2,7 @@ name: restaurant-offers
 # Reads restaurant offers from the restaurants' OFFICIAL websites in a headless browser (they are JavaScript apps).
 on:
   schedule:
-    - cron: "41 6,14 * * *"
+    - cron: "41 */3 * * *"
   workflow_dispatch:
 permissions:
   contents: read
