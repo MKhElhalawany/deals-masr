@@ -201,6 +201,19 @@ export async function lensOffers(image: string | null, ref = 0): Promise<WebOffe
   return out;
 }
 
+/** What Google Lens calls the thing in the picture (the most common words of the top matching results). */
+export async function lensTitle(image: string): Promise<string | null> {
+  if (!SERPER || !image.startsWith("https://")) return null;
+  const r = await fetch("https://google.serper.dev/lens", { method: "POST", signal: AbortSignal.timeout(8000),
+    headers: { "X-API-KEY": SERPER, "Content-Type": "application/json" }, body: JSON.stringify({ url: image, gl: "eg", hl: "en" }) })
+    .then((x) => x.ok ? x.json() : null).catch(() => null);
+  const titles: string[] = [...(r?.organic ?? []), ...(r?.visual_matches ?? []), ...(r?.visualMatches ?? [])]
+    .map((it: any) => String(it.title ?? "")).filter((t) => t.length > 3).slice(0, 8);
+  if (!titles.length) return null;
+  // the first title, cut before the shop name / separators
+  return titles[0].split(/\s[|–—-]\s|\s:\s/)[0].trim().slice(0, 80) || null;
+}
+
 export const webSearchConfigured = () => !!(SERPER || TAVILY || BRAVE || (CSE_KEY && CSE_CX));
 
 /** SHEIN Saudi products for a query (Google results limited to shein.com, Saudi Arabia), with the riyal price when shown. */

@@ -1,6 +1,10 @@
 package com.dealsmasr.app.ui.search
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -21,6 +25,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
@@ -155,6 +161,7 @@ class SearchViewModel(private val repo: DealsRepository) : ViewModel() {
     fun toggleFavorite(d: DealDto) = viewModelScope.launch { repo.toggleFavorite(d, d.id in favoriteIds.value) }
 
     suspend fun repoImageSearch(ctx: android.content.Context, uri: android.net.Uri) = repo.imageSearch(ctx, uri)
+    suspend fun repoImagePrices(q: String, img: String?) = repo.imagePrices(q, img)
 
     fun createAlert(query: String, minDiscount: Int, maxPrice: Double? = null) = viewModelScope.launch {
         repo.addAlert(query, minDiscount, _state.value.filters.stores, maxPrice ?: _state.value.filters.maxPrice)
@@ -186,14 +193,23 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit, onShein: (S
     val ctxV = androidx.compose.ui.platform.LocalContext.current
     // 📷 search by photo: pick a picture (gallery or camera roll, no permission) → the AI names the product → normal search
     val scopeP = androidx.compose.runtime.rememberCoroutineScope()
-    var photoMsg by remember { mutableStateOf<String?>(null) }
-    var photoQuery by remember { mutableStateOf<String?>(null) }
+    var photo by remember { mutableStateOf<PhotoSearch?>(null) }
+    val photoQuery = photo?.query
+    var photoJob by remember { mutableStateOf<Job?>(null) }
     val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            photoMsg = "📷 بنشوف الصورة…"
-            scopeP.launch {
-                val (q, what, err) = runCatching { vm.repoImageSearch(ctxV, uri) }.getOrElse { Triple(null, null, "مقدرناش نوصل للسيرفر، جرّب تاني") }
-                if (q != null) { photoMsg = what?.let { "📷 $it" }; photoQuery = q; vm.setQuery(q); keyboard?.hide(); vm.search() } else photoMsg = err
+            photoJob?.cancel()
+            keyboard?.hide()
+            photo = PhotoSearch(uri)
+            photoJob = scopeP.launch {
+                val r = runCatching { vm.repoImageSearch(ctxV, uri) }
+                    .getOrElse { com.dealsmasr.app.data.DealsRepository.PhotoResult(null, null, "مقدرناش نوصل للسيرفر، جرّب تاني", null) }
+                val q = r.query
+                if (q == null) { photo = photo?.copy(step = PhotoStep.FAILED, error = r.error ?: "مقدرناش نفهم الصورة"); return@launch }
+                photo = photo?.copy(step = PhotoStep.PRICES, what = r.what, query = q)
+                vm.setQuery(q); vm.search()   // our stores' deals, in parallel with Google's prices
+                val prices = runCatching { vm.repoImagePrices(q, r.img) }.getOrDefault(emptyList())
+                photo = photo?.copy(step = PhotoStep.DONE, prices = prices)
             }
         }
     }
@@ -201,16 +217,16 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit, onShein: (S
         Column(Modifier.padding(pad)) {
             OutlinedTextField(
                 value = s.query,
-                onValueChange = vm::setQuery,
+                onValueChange = { v -> vm.setQuery(v); if (photo != null && v != photo?.query) { photoJob?.cancel(); photo = null } },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).focusRequester(focus),
                 placeholder = { Text("مثال: Air Fryer أو قلاية هوائية") },
                 leadingIcon = { Icon(Icons.Outlined.Search, null) },
                 trailingIcon = {
                     Row {
-                        if (s.query.isNotEmpty()) IconButton(onClick = { vm.setQuery("") }) { Icon(Icons.Outlined.Clear, "مسح") }
+                        if (s.query.isNotEmpty()) IconButton(onClick = { vm.setQuery(""); photoJob?.cancel(); photo = null }) { Icon(Icons.Outlined.Clear, "مسح") }
                         if (s.query.isEmpty()) IconButton(onClick = {
                             pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
-                        }) { Text("📷") }
+                        }) { Icon(Icons.Outlined.PhotoCamera, "ابحث بصورة", tint = MaterialTheme.colorScheme.primary) }
                         if (s.query.isEmpty()) IconButton(onClick = {
                             val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -219,7 +235,7 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit, onShein: (S
                             runCatching { voice.launch(i) }.onFailure {
                                 android.widget.Toast.makeText(ctxV, "البحث بالصوت مش متاح على الموبايل ده", android.widget.Toast.LENGTH_SHORT).show()
                             }
-                        }) { Text("🎤") }
+                        }) { Icon(Icons.Outlined.Mic, "ابحث بصوتك", tint = MaterialTheme.colorScheme.primary) }
                         IconButton(onClick = { showFilters = true }) { Icon(Icons.Outlined.FilterList, "فلاتر") }
                     }
                 },
@@ -228,9 +244,10 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit, onShein: (S
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.search() }),
             )
-            photoMsg?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary) }
-            photoQuery?.let { pq ->
+            photo?.let { ph -> PhotoSearchCard(ph, onClose = { photoJob?.cancel(); photo = null },
+                onRetry = { pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                onOpen = { com.dealsmasr.app.ui.product.openUrl(ctxV, it) }) }
+            photoQuery?.takeIf { photo?.step == PhotoStep.DONE }?.let { pq ->
                 androidx.compose.material3.OutlinedButton(onClick = {
                     onShein("https://ar.shein.com/pdsearch/" + android.net.Uri.encode(pq) + "/")
                 }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("🛍️ دوّر على حاجة زيها في شي إن") }
@@ -272,7 +289,7 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit, onShein: (S
                 !s.searched -> Column {
                     TrendingSearches { q -> vm.setQuery(q); keyboard?.hide(); vm.search() }
                     MessageState(Icons.Outlined.Search, "ابحث في كل المتاجر مرة واحدة",
-                        "اكتب اسم المنتج أو دوس 🎤 وقوله بصوتك")
+                        "اكتب اسم المنتج، أو قوله بصوتك، أو صوّره")
                 }
                 s.results.isEmpty() && s.checkingStores -> SkeletonGrid()
                 s.results.isEmpty() -> MessageState(Icons.Outlined.SearchOff, "مفيش عروض على «${s.query.trim()}» دلوقتي",
@@ -430,5 +447,81 @@ private fun TrendingSearches(onPick: (String) -> Unit) {
         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             list.forEach { q -> AssistChip(onClick = { onPick(q) }, label = { Text(q) }) }
         }
+    }
+}
+
+// ───────── 📷 search by photo: the picture, where we are, and its prices across the web
+
+enum class PhotoStep { IDENTIFY, PRICES, DONE, FAILED }
+
+data class PhotoSearch(
+    val uri: android.net.Uri,
+    val step: PhotoStep = PhotoStep.IDENTIFY,
+    val what: String? = null,
+    val query: String? = null,
+    val prices: List<com.dealsmasr.app.data.DealsRepository.WebPrice> = emptyList(),
+    val error: String? = null,
+)
+
+@Composable
+private fun PhotoSearchCard(p: PhotoSearch, onClose: () -> Unit, onRetry: () -> Unit, onOpen: (String) -> Unit) {
+    val gold = MaterialTheme.colorScheme.primary
+    Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.padding(12.dp)) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                coil.compose.AsyncImage(model = p.uri, contentDescription = "صورتك",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(72.dp).clip(RoundedCornerShape(14.dp))
+                        .border(2.dp, if (p.step == PhotoStep.FAILED) MaterialTheme.colorScheme.error else gold, RoundedCornerShape(14.dp)))
+                Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (p.step == PhotoStep.FAILED) {
+                        Text("مقدرناش نكمّل", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.error)
+                        Text(p.error ?: "", style = MaterialTheme.typography.bodySmall)
+                    } else {
+                        p.what?.let { Text(it, style = MaterialTheme.typography.titleSmall, maxLines = 2) }
+                        StepLine("بنتعرف على المنتج اللي في الصورة", p.step == PhotoStep.IDENTIFY, p.step > PhotoStep.IDENTIFY)
+                        StepLine("بنطابق الصورة على جوجل ونجيب أسعارها", p.step == PhotoStep.PRICES, p.step > PhotoStep.PRICES)
+                    }
+                }
+                IconButton(onClick = onClose) { Icon(Icons.Outlined.Clear, "قفل") }
+            }
+            if (p.step == PhotoStep.IDENTIFY || p.step == PhotoStep.PRICES)
+                androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(4.dp)), color = gold)
+            if (p.step == PhotoStep.FAILED) TextButton(onClick = onRetry) { Text("جرّب صورة تانية") }
+            if (p.step == PhotoStep.DONE) {
+                Spacer(Modifier.height(10.dp))
+                if (p.prices.isEmpty()) Text("مالقيناش سعر له في المتاجر المصرية على جوجل — شوف العروض تحت.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else {
+                    Text("💰 أسعاره في المتاجر (من جوجل) · من الأرخص", style = MaterialTheme.typography.labelLarge, color = gold)
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(p.prices, key = { it.url }) { o ->
+                            Card(onClick = { onOpen(o.url) }, modifier = Modifier.width(150.dp), shape = RoundedCornerShape(14.dp)) {
+                                Column(Modifier.padding(10.dp)) {
+                                    Text(o.store, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    Text("%,.0f ج.م".format(o.price), style = MaterialTheme.typography.titleMedium, color = gold)
+                                    Text(o.title, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepLine(label: String, active: Boolean, done: Boolean) {
+    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        when {
+            done -> Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+            active -> androidx.compose.material3.CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+            else -> Text("•", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("  $label", style = MaterialTheme.typography.bodySmall,
+            color = if (active || done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

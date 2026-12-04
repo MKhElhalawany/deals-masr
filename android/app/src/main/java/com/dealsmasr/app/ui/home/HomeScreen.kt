@@ -205,16 +205,29 @@ fun HomeScreen(
                 }
                 updateUrl?.let { u ->
                     item(key = "update") {
-                        androidx.compose.material3.Surface(onClick = { com.dealsmasr.app.ui.product.openUrl(ctxU, u) },
+                        val upd by com.dealsmasr.app.core.SelfUpdate.state.collectAsStateWithLifecycle()
+                        val scopeU = androidx.compose.runtime.rememberCoroutineScope()
+                        androidx.compose.material3.Surface(onClick = { scopeU.launch { com.dealsmasr.app.core.SelfUpdate.start(ctxU, u) } },
                             shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = Color(0xFF2A2350),
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                             Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text("🚀", style = MaterialTheme.typography.headlineSmall)
                                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                     Text("نسخة جديدة من لُقطة", color = Color.White, fontWeight = FontWeight.Bold)
-                                    Text("فيها مميزات وتصليحات — دوس عشان تحمّلها", color = Color(0xFFCFC9FF), style = MaterialTheme.typography.bodySmall)
+                                    val sub = when (val st = upd) {
+                                        is com.dealsmasr.app.core.SelfUpdate.State.Downloading -> "بيتحمّل… ${st.pct}%"
+                                        com.dealsmasr.app.core.SelfUpdate.State.Installing -> "بيتثبّت… وافق على رسالة أندرويد"
+                                        is com.dealsmasr.app.core.SelfUpdate.State.Failed -> st.msg
+                                        else -> "فيها مميزات وتصليحات — دوس وهيتحدّث لوحده"
+                                    }
+                                    Text(sub, color = Color(0xFFCFC9FF), style = MaterialTheme.typography.bodySmall)
+                                    (upd as? com.dealsmasr.app.core.SelfUpdate.State.Downloading)?.let { st ->
+                                        androidx.compose.material3.LinearProgressIndicator(progress = { st.pct / 100f },
+                                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = Color(0xFFE9B949))
+                                    }
                                 }
-                                Text("حدّث", color = Color(0xFFE9B949), fontWeight = FontWeight.Bold)
+                                Text(if (upd is com.dealsmasr.app.core.SelfUpdate.State.Downloading || upd is com.dealsmasr.app.core.SelfUpdate.State.Installing) "…" else "حدّث",
+                                    color = Color(0xFFE9B949), fontWeight = FontWeight.Bold)
                             }
                         }
                     }

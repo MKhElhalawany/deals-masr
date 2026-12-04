@@ -357,18 +357,34 @@ class DealsRepository(
         }
 
     /** 📷 photo → (search words, short description) or an error message */
-    suspend fun imageSearch(ctx: android.content.Context, uri: android.net.Uri): Triple<String?, String?, String?> {
+    data class PhotoResult(val query: String?, val what: String?, val error: String?, val img: String?)
+    data class WebPrice(val store: String, val title: String, val url: String, val price: Double, val image: String?)
+
+    /** 📷 step 2: the photo's prices across the web (Google Lens + Google search), with or without a discount */
+    suspend fun imagePrices(query: String, img: String?): List<WebPrice> {
+        val o = json.parseToJsonElement(supabase.fnSlow("api", buildJsonObject {
+            put("action", "image_prices"); put("query", query); img?.let { put("img", it) }
+        })).jsonObject
+        return (o["offers"] as? JsonArray).orEmpty().mapNotNull { e ->
+            val x = e as? JsonObject ?: return@mapNotNull null
+            val price = (x["price"] as? JsonPrimitive)?.doubleOrNull ?: return@mapNotNull null
+            val url = x.str("url") ?: return@mapNotNull null
+            WebPrice(x.str("store").orEmpty(), x.str("title").orEmpty(), url, price, x.str("image_url"))
+        }
+    }
+
+    suspend fun imageSearch(ctx: android.content.Context, uri: android.net.Uri): PhotoResult {
         val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             val src = ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: return@withContext null
             val s = 900f / maxOf(src.width, src.height)
             val bmp = if (s < 1f) android.graphics.Bitmap.createScaledBitmap(src, (src.width * s).toInt(), (src.height * s).toInt(), true) else src
             java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
-        } ?: return Triple(null, null, "مقدرناش نفتح الصورة")
+        } ?: return PhotoResult(null, null, "مقدرناش نفتح الصورة", null)
         val o = json.parseToJsonElement(supabase.fnSlow("api", buildJsonObject {
             put("action", "image_search"); put("mime", "image/jpeg")
             put("image", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
         })).jsonObject
-        return Triple(o.str("query"), o.str("what"), o.str("error"))
+        return PhotoResult(o.str("query"), o.str("what"), o.str("error"), o.str("img"))
     }
 
     // ───────── «نقاط لُقطة», invites, the owner's stats, deal opens

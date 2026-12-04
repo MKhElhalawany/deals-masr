@@ -6,7 +6,7 @@ import { gemini, geminiConfigured, type Turn } from "../_shared/gemini.ts";
 import { dictTranslate, hasArabic, maxPriceOf, normalize, similarity, titleTokens, words } from "./text.ts";
 import { Robots } from "../_shared/robots.ts";
 import { audit } from "../_shared/audit.ts";
-import { lensOffers, pagePrice, sheinOffers, webOffers } from "../_shared/websearch.ts";
+import { lensOffers, lensTitle, pagePrice, sheinOffers, webOffers } from "../_shared/websearch.ts";
 
 const URL_ = Deno.env.get("SUPABASE_URL")!.replace(/\/$/, "");
 const KEY = Deno.env.get("SERVICE_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -585,18 +585,58 @@ async function imageSearch(b: any) {
   const data = String(b.image ?? "");
   const mime = /^image\/(jpeg|png|webp)$/.test(String(b.mime)) ? String(b.mime) : "image/jpeg";
   if (data.length < 1000 || data.length > 2_800_000) return { error: "الصورة مش واضحة أو كبيرة قوي" };
+  const stash = within(stashPhoto(data, mime), 8000, null);
   const g = await within(gemini("You identify products in photos for an Egyptian deals app. Say what the main product is, as a shopper " +
     'would search for it. Reply JSON {"query":"short search words: brand + product type + model if readable, in English",' +
     '"query_ar":"the same in Egyptian Arabic","what":"one short Arabic sentence describing the product"}. ' +
     'If there is no product in the photo reply {"query":""}.',
     [{ role: "user", text: "What product is this?", image: { mime, data } }], { json: true, maxTokens: 200, temperature: 0, timeoutMs: 30_000 }), 32_000, null);
-  if (!g) return { error: "الذكاء الاصطناعي مشغول، جرّب كمان شوية" };
-  try {
-    const o = JSON.parse(g.text);
-    const q = String(o.query ?? "").trim().slice(0, 80), qa = String(o.query_ar ?? "").trim().slice(0, 80);
-    if (!q && !qa) return { error: "مش لاقي منتج واضح في الصورة — جرّب صورة أقرب" };
-    return { query: q || qa, query_ar: qa, what: String(o.what ?? "").slice(0, 160) };
-  } catch { return { error: "مقدرناش نفهم الصورة، جرّب تاني" }; }
+  const img = await stash;
+  let o: any = {};
+  try { if (g) o = JSON.parse(g.text); } catch { /* fall back to Google Lens below */ }
+  let q = String(o.query ?? "").trim().slice(0, 80);
+  const qa = String(o.query_ar ?? "").trim().slice(0, 80);
+  let what = String(o.what ?? "").slice(0, 160);
+  // the AI is busy or unsure → Google Lens names the product from the matching pictures on the web
+  if (!q && !qa && img) {
+    const t = await within(lensTitle(img), 10_000, null);
+    if (t) { q = t; what = t; }
+  }
+  if (!q && !qa) return { error: g ? "مش لاقي منتج واضح في الصورة — جرّب صورة أقرب" : "الذكاء الاصطناعي مشغول، جرّب كمان شوية" };
+  return { query: q || qa, query_ar: qa, what, img };
+}
+
+/** The photo kept for 15 minutes in private storage, behind a signed link Google Lens can open. */
+async function stashPhoto(bytesB64: string, mime: string): Promise<string | null> {
+  const h = { apikey: KEY, Authorization: `Bearer ${KEY}` };
+  const name = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.jpg`;
+  const put = () => fetch(`${URL_}/storage/v1/object/lens/${name}`, { method: "POST", headers: { ...h, "Content-Type": mime, "x-upsert": "true" },
+    body: Uint8Array.from(atob(bytesB64), (c) => c.charCodeAt(0)) });
+  let up = await put();
+  if (!up.ok) {   // first time: make the private bucket
+    await fetch(`${URL_}/storage/v1/bucket`, { method: "POST", headers: { ...h, "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "lens", name: "lens", public: false, file_size_limit: 3_000_000 }) }).catch(() => null);
+    up = await put();
+    if (!up.ok) return null;
+  }
+  const r = await fetch(`${URL_}/storage/v1/object/sign/lens/${name}`, { method: "POST", headers: { ...h, "Content-Type": "application/json" },
+    body: JSON.stringify({ expiresIn: 900 }) }).then((x) => x.ok ? x.json() : null).catch(() => null);
+  const path = r?.signedURL ?? r?.signedUrl;
+  return path ? `${URL_}/storage/v1${path.startsWith("/") ? "" : "/"}${path}` : null;
+}
+
+/** 📷 step 2: prices for the photo from all over the web — Google Lens (same picture in shops) + Google search on the
+ *  product's name. Works even when no store has a discount on it. */
+async function imagePrices(b: any) {
+  const img = String(b.img ?? ""), q = String(b.query ?? "").trim().slice(0, 100);
+  const lensImg = img.startsWith(`${URL_}/storage/v1/object/sign/lens/`) ? img : null;
+  if (!lensImg && q.length < 2) return { offers: [] };
+  const [lens, web] = await Promise.all([within(lensOffers(lensImg), 14_000, []), q.length >= 2 ? within(webOffers(q, 0), 12_000, []) : Promise.resolve([])]);
+  const seen = new Set<string>();
+  const offers = [...lens, ...web].filter((o) => o.price > 0 && !seen.has(o.url) && seen.add(o.url))
+    .sort((a, b) => a.price - b.price).slice(0, 12)
+    .map((o) => ({ ...o, store: STORE_AR[o.store] ?? o.store }));
+  return { offers };
 }
 
 /** «احذف حسابي» (store requirement): the account and everything tied to it. Orders in progress are kept anonymous
@@ -623,6 +663,7 @@ Deno.serve(async (req) => {
     if (b.action === "delete_account") out = await deleteAccount(uid);
     else if (b.action === "search") out = await search(b, uid);
     else if (b.action === "image_search") out = await imageSearch(b);
+    else if (b.action === "image_prices") out = await imagePrices(b);
     else if (b.action === "verify") out = await verify(String(b.deal_id ?? ""));
     else if (b.action === "chat") out = await chat(b, uid);
     else if (b.action === "status") out = { ai: geminiConfigured() };
