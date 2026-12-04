@@ -175,7 +175,8 @@ class MainActivity : ComponentActivity() {
         // automated test runs only (never in the APK customers get): sign the test account in
         if (BuildConfig.QA_LOGIN) {
             val e = intent.getStringExtra("qa_email"); val pw = intent.getStringExtra("qa_pw")
-            if (e != null && pw != null) lifecycleScope.launch {
+            // app-wide scope: the sign-in must survive the activity being recreated on first start
+            if (e != null && pw != null) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
                 val c = (application as DealsApp).container
                 runCatching { if (!c.auth.isSignedIn) c.auth.signIn(e, pw) }.onFailure { android.util.Log.e("QA", "login failed", it) }
                 c.settings.setOnboarded()
