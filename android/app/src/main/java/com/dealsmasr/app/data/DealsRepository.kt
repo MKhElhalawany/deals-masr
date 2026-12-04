@@ -356,6 +356,13 @@ class DealsRepository(
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
 
+    /** home-screen widget: biggest discounts that dropped in the last 24 h (any discount if none) */
+    suspend fun widgetDeals(n: Int): List<DealDto> {
+        val all = dealDao.snapshot().map { it.toDto() }.filter { it.active }
+        val since = System.currentTimeMillis() / 1000 - 24 * 3600
+        return (all.filter { it.dealSince >= since }.ifEmpty { all }).sortedByDescending { it.discountPct }.take(n)
+    }
+
     /** «عرض اليوم»: the strongest fresh deal (last 24 h, ≥40% off), leaning to what this customer likes. */
     suspend fun dealOfDay(): DealDto? {
         val since = System.currentTimeMillis() / 1000 - 24 * 3600

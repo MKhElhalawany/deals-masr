@@ -212,6 +212,8 @@ create trigger call_scan after insert or update of status on public.orders for e
     # Google Shopping returns nothing for Egypt (checked): no job, no search credits spent
     S.sql(ref, "select cron.unschedule('rest-shopping') from cron.job where jobname = 'rest-shopping'")
     S.sql(ref, "select cron.schedule('quota-check', '37 7 * * *', $c$select app_private.call_scan('{\"job\":\"quota_check\"}'::jsonb)$c$)")
+    # public deals channel (the bot posts there once it is made an admin of a channel): 3 fresh deals every 3 hours, 9am–midnight Cairo
+    S.sql(ref, "select cron.schedule('tg-channel', '11 7,10,13,16,19,22 * * *', $c$select app_private.call_scan('{\"job\":\"tg_channel\"}'::jsonb)$c$)")
     S.sql(ref, "select cron.schedule('tg-digest', '47 16 * * *', $c$select app_private.call_scan('{\"job\":\"tg_digest\"}'::jsonb)$c$)")   # ~7 pm Cairo
     S.sql(ref, "select cron.unschedule('expire-stale-deals') from cron.job where jobname = 'expire-stale-deals'")   # old name (failed)
     S.sql(ref, "select cron.schedule('expire-old-discounts', '*/10 * * * *', $c$select public.expire_old_discounts(3000)$c$)")   # deals that stopped being news disappear
@@ -306,7 +308,7 @@ create trigger call_scan after insert or update of status on public.orders for e
             sec = c.post(f"{url}/functions/v1/scan", headers={"x-cron-secret": cron_secret}, json={"job": "tg_hook_secret"}, timeout=60).json()["secret"]
             print(f"::add-mask::{sec}", flush=True)
             hook = httpx.post(f"https://api.telegram.org/bot{dtok}/setWebhook", timeout=30, json={
-                "url": f"{url}/functions/v1/scan?job=tgbot", "secret_token": sec, "allowed_updates": ["message"]}).json()
+                "url": f"{url}/functions/v1/scan?job=tgbot", "secret_token": sec, "allowed_updates": ["message", "my_chat_member"]}).json()
             httpx.post(f"https://api.telegram.org/bot{dtok}/setMyCommands", timeout=30, json={"commands": [
                 {"command": "deals", "description": "أحسن عروض آخر 24 ساعة"}, {"command": "stop", "description": "إيقاف الرسايل اليومية"}]})
             subs = (S.sql(ref, "select count(*) filter (where active) as n from public.tg_subscribers") or [{}])[0].get("n")

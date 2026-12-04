@@ -36,8 +36,47 @@ async function freshDeals(rest: Rest, n: number, q?: string): Promise<any[]> {
 
 const footer = `\n\n📲 كل العروض + شي إن لحد باب بيتك في أبليكيشن لُقطة:\n${APP_LINK}`;
 
+/** The bot was made an admin of a channel → remember it: that channel gets the deals automatically. */
+async function channelJoined(u: any, rest: Rest) {
+  const chat = u?.chat;
+  if (chat?.type !== "channel") return;
+  const st = u?.new_chat_member?.status;
+  if (st === "administrator") {
+    await rest("POST", "app_config", [{ key: "tg_channel", value: { id: chat.id, title: chat.title ?? "", username: chat.username ?? "" } }],
+      "return=minimal,resolution=merge-duplicates").catch(() => {});
+    await tg("sendMessage", { chat_id: chat.id, text: "🔥 لُقطة هتنزل هنا أقوى عروض مصر أول بأول." });
+  } else if (st === "left" || st === "kicked") {
+    await rest("DELETE", "app_config?key=eq.tg_channel").catch(() => {});
+  }
+}
+
+/** Every few hours: the 3 strongest fresh deals not posted yet → the channel, as photos with price and link. */
+export async function dealsChannelPost(rest: Rest) {
+  if (!dealsBotToken()) return { skipped: "no token" };
+  const ch = (await rest("GET", "app_config?select=value&key=eq.tg_channel", undefined, "").catch(() => []))?.[0]?.value;
+  if (!ch?.id) return { skipped: "no channel yet (make the bot an admin of a channel)" };
+  const posted: string[] = (await rest("GET", "app_config?select=value&key=eq.tg_channel_posted", undefined, "").catch(() => []))?.[0]?.value ?? [];
+  const deals = (await rest("GET", `deals?select=${COLS},image_url&active=eq.true&deal_pct=gte.40&audit_status=neq.fake&order=deal_pct.desc.nullslast&limit=40` +
+    `&deal_since=gt.${encodeURIComponent(new Date(Date.now() - 24 * 3600_000).toISOString())}`).catch(() => []))
+    .filter((d: any) => !posted.includes(d.id)).slice(0, 3);
+  let sent = 0;
+  for (const d of deals) {
+    const pct = Math.round(Number(d.deal_pct ?? 0));
+    const caption = `🔥 <b>-${pct}%</b> · ${esc(String(d.title).slice(0, 120))}\n💰 <b>${money(Number(d.current_price))} ج.م</b>` +
+      (d.original_price ? ` بدل <s>${money(Number(d.original_price))}</s>` : "") + ` · ${STORE_AR[d.store_id] ?? d.store_id}\n\n` +
+      `<a href="${esc(d.url)}">🛒 افتح العرض</a> · <a href="${APP_LINK}">📲 حمّل لُقطة</a>`;
+    const r = d.image_url ? await tg("sendPhoto", { chat_id: ch.id, photo: d.image_url, caption, parse_mode: "HTML" }) : null;
+    const ok = r?.ok || (await tg("sendMessage", { chat_id: ch.id, text: caption, parse_mode: "HTML" }))?.ok;
+    if (ok) { sent++; posted.push(d.id); }
+    await new Promise((res) => setTimeout(res, 1500));
+  }
+  await rest("POST", "app_config", [{ key: "tg_channel_posted", value: posted.slice(-500) }], "return=minimal,resolution=merge-duplicates").catch(() => {});
+  return { channel: ch.title || ch.username || ch.id, sent };
+}
+
 /** One message from Telegram (webhook). */
 export async function dealsBotUpdate(update: any, rest: Rest) {
+  if (update?.my_chat_member) return await channelJoined(update.my_chat_member, rest);
   const m = update?.message;
   const chat = m?.chat?.id, text = String(m?.text ?? "").trim();
   if (!chat || m?.chat?.type !== "private" || !text) return { ok: true };

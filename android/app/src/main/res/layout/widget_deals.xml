@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="12dp" android:background="@drawable/widget_bg" android:layoutDirection="rtl">
+    <TextView android:id="@+id/w_title" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="⚡ لُقطة — عروض نار" android:textColor="#FFE9B949" android:textSize="15sp" android:textStyle="bold" android:paddingBottom="6dp" />
+    <TextView android:id="@+id/w_d1" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFFFF"
+        android:textSize="13sp" android:maxLines="2" android:ellipsize="end" android:paddingVertical="4dp" />
+    <TextView android:id="@+id/w_d2" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFFFF"
+        android:textSize="13sp" android:maxLines="2" android:ellipsize="end" android:paddingVertical="4dp" />
+    <TextView android:id="@+id/w_d3" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#FFFFFFFF"
+        android:textSize="13sp" android:maxLines="2" android:ellipsize="end" android:paddingVertical="4dp" />
+</LinearLayout>

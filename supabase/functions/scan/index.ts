@@ -1,7 +1,7 @@
 // 24/7 deal scanner on Supabase Edge Functions (free plan, no VM, no phone involved).
 // Called only by the database: pg_cron every 30 s per store, plus triggers for searches / SHEIN quotes / orders.
 // If the optional VM worker (server/worker) is alive, this function steps aside to avoid double work.
-import { dealsBotDigest, dealsBotToken, dealsBotUpdate } from "./dealsbot.ts";
+import { dealsBotDigest, dealsBotToken, dealsBotUpdate, dealsChannelPost } from "./dealsbot.ts";
 import { amazonCandidates, Blocked, generic, lastNoDeal, parseAmazonProduct, parseTownTeamJson, STORES, townTeamJsonUrl } from "./parsers.ts";
 const checkedAsins = new Map<string, number>();   // product pages already checked (per isolate), avoid re-fetching
 import { dealPushes, pushEnabled, toTokens } from "./push.ts";
@@ -561,6 +561,7 @@ Deno.serve(async (req) => {
     let out: unknown;
     if (body.job === "order") out = await runOrder(String(body.id));
     else if (body.job === "probe") out = await probe(String(body.url));
+    else if (body.job === "tg_channel") out = await dealsChannelPost(rest);
     else if (body.job === "submission") out = await submissionNotify(Number(body.id));
     else if (body.job === "quota_check") out = await quotaCheck(!!body.force);
     else if (body.job === "rest_shopping") out = await runShoppingOffers(rest, Math.min(10, Number(body.k) || 4));

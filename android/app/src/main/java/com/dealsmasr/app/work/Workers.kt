@@ -94,6 +94,7 @@ class DealRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 }
             }
             if (s.notificationsEnabled && s.crazyNotify) runCatching { crazyDeals(c) }
+            runCatching { DealsWidget.refresh(applicationContext) }
             runCatching { OrderEvents.check(applicationContext, c) }
             Result.success()
         } catch (e: Exception) {

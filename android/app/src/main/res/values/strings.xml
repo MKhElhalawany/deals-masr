@@ -3,4 +3,5 @@
     <string name="app_name">لُقطة</string>
     <string name="channel_deals">العروض والتنبيهات</string>
     <string name="channel_orders">طلبات SHEIN</string>
+    <string name="widget_desc">أقوى 3 عروض نازلة دلوقتي</string>
 </resources>
