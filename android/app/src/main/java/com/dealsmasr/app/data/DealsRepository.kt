@@ -377,6 +377,7 @@ class DealsRepository(
     /** "ok" or a reason in Arabic */
     suspend fun useInvite(code: String): String = supabase.rpcWith("use_invite", buildJsonObject { put("p_code", code.trim()) }).trim().trim('"')
     suspend fun adminStats(): JsonObject = json.parseToJsonElement(supabase.rpcWith("admin_stats", buildJsonObject { })).jsonObject
+    suspend fun canViewStats(): Boolean = runCatching { supabase.rpcWith("can_view_stats", buildJsonObject { }).trim() == "true" }.getOrDefault(false)
     suspend fun countOpen(id: String) { runCatching { supabase.rpcWith("count_open", buildJsonObject { put("p_deal", id) }) } }
 
     suspend fun trendingSearches(): List<String> =

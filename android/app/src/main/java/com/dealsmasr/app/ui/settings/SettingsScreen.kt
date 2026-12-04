@@ -84,7 +84,9 @@ fun SettingsScreen(onBack: () -> Unit, onAdminOrders: () -> Unit = {}, onAdminSt
                     Text(a.profile.fullName ?: "—", fontWeight = FontWeight.SemiBold)
                     Text(listOfNotNull(a.email, a.profile.phone).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     if (a.profile.isAdmin) Button(onClick = onAdminOrders, modifier = Modifier.fillMaxWidth()) { Text("إدارة الطلبات (أدمن)") }
-                    if (a.profile.isAdmin) Button(onClick = onAdminStats, modifier = Modifier.fillMaxWidth()) { Text("📊 إحصائيات التطبيق (أدمن)") }
+                    var statsOk by remember { mutableStateOf(a.profile.isAdmin) }
+                    LaunchedEffect(a.profile.id) { if (!statsOk) statsOk = c.deals.canViewStats() }
+                    if (statsOk) Button(onClick = onAdminStats, modifier = Modifier.fillMaxWidth()) { Text("📊 إحصائيات التطبيق") }
                     OutlinedButton(onClick = { scope.launch { c.auth.signOut() } }) { Text("تسجيل الخروج") }
                     var confirmDelete by remember { mutableStateOf(false) }
                     var deleteMsg by remember { mutableStateOf<String?>(null) }
