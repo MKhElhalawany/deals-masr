@@ -108,6 +108,12 @@ fun SettingsScreen(onBack: () -> Unit, onAdminOrders: () -> Unit = {}) {
                 OutlinedButton(onClick = { com.dealsmasr.app.ui.product.openUrl(ctx, "https://github.com/MKhElhalawany/deals-masr/blob/main/PRIVACY.md") },
                     modifier = Modifier.fillMaxWidth()) { Text("سياسة الخصوصية") }
             }
+            com.dealsmasr.app.core.DealsChannel.username?.let { ch ->
+                Section("📢 قناة لُقطة على تليجرام") {
+                    Text("أقوى العروض أول بأول على تليجرام.", style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { com.dealsmasr.app.ui.product.openUrl(ctx, "https://t.me/$ch") }, modifier = Modifier.fillMaxWidth()) { Text("تابع القناة") }
+                }
+            }
             Section("👥 ادعي صحابك") {
                 Text("كل ما صحابك يستخدموا لُقطة، العروض اللي بيشاركوها والتصويت بيبقى أحسن للكل.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {

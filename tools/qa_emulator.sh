@@ -17,7 +17,7 @@ for r in "deals?tier=" "deals?tier=new" "deals?tier=mega" "crazy?f=0" "restauran
   name=$(echo "$r" | tr '?=&' '___'); start --es route "$r"; shot "r_$name" 9
 done
 [ -n "${QA_DEAL:-}" ] && { start --es route "product/$QA_DEAL"; shot r_product 12
-  adb shell input swipe 540 1700 540 500 400; shot r_product_2 3; adb shell input swipe 540 1700 540 500 400; shot r_product_3 3; }
+  adb shell input touchscreen swipe 540 1500 540 400 600; shot r_product_2 4; adb shell input touchscreen swipe 540 1500 540 400 600; shot r_product_3 4; }
 start --es route "shein?u="; shot r_shein 25
 # random taps / scrolls for 2 minutes inside the app only
 adb shell monkey -p $PKG --pct-syskeys 0 --throttle 250 -s 42 400 >/dev/null 2>&1; shot 99_after_monkey 3

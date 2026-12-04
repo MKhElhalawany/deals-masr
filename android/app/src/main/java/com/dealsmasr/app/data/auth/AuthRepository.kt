@@ -92,6 +92,7 @@ class AuthRepository(
         val rows = json.parseToJsonElement(supabase.select("app_config", "select=key,value")).let { it as kotlinx.serialization.json.JsonArray }
         val map: Map<String, JsonElement> = rows.associate { r -> r.jsonObject["key"]!!.jsonPrimitive.content to r.jsonObject["value"]!! }
         runCatching { com.dealsmasr.app.core.Affiliate.load(map["affiliate"]?.jsonObject) }
+        runCatching { com.dealsmasr.app.core.DealsChannel.username = map["tg_channel"]?.jsonObject?.get("username")?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } }
         val pricing = map["shein_pricing"]?.jsonObject
         val days = map["order_days"]?.jsonObject
         settings.saveConfig(

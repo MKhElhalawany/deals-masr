@@ -14,8 +14,8 @@ android {
         applicationId = "com.dealsmasr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 69
-        versionName = "6.7.2"
+        versionCode = 70
+        versionName = "6.7.3"
         // phones only (ARM): drops the emulator/Chromebook (x86) copies of the native libraries — about 14 MB smaller.
         // The emulator test build keeps them.
         if (!project.hasProperty("qa")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

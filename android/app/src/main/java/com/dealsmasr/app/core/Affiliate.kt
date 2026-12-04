@@ -13,6 +13,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * "wrap" sends the customer through the affiliate network's own redirect; other keys are added to the link.
  * Empty until the owner joins a store's programme — links stay exactly as they are.
  */
+/** Our public Telegram deals channel (set automatically on the server when the bot is made its admin). */
+object DealsChannel {
+    @Volatile var username: String? = null
+}
+
 object Affiliate {
     @Volatile private var rules: Map<String, Map<String, String>> = emptyMap()
 
