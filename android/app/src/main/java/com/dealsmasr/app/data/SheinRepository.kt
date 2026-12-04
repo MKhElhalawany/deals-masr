@@ -321,6 +321,7 @@ class SheinRepository(
 
     /** Creates the order locally, submits it to the backend if configured, clears the cart. */
     private val phone2ById = HashMap<String, String>()
+    private val pointsById = HashMap<String, Int>()
 
     /** 50% deposit transfer screenshot → our server (it notifies the owner on WhatsApp). */
     suspend fun uploadDeposit(orderId: String, uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
@@ -343,7 +344,7 @@ class SheinRepository(
         }
     }
 
-    suspend fun submitOrder(name: String, phone: String, address: String, notes: String = "", phone2: String = ""): OrderEntity {
+    suspend fun submitOrder(name: String, phone: String, address: String, notes: String = "", phone2: String = "", points: Int = 0): OrderEntity {
         val s = settings.current()
         val items = cartDao.all()
         require(items.isNotEmpty()) { "السلة فاضية" }
@@ -352,6 +353,7 @@ class SheinRepository(
         val b = breakdown(items, cfg) ?: throw IllegalStateException("بعض المنتجات لم يتم تسعيرها بعد")
         val id = UUID.randomUUID().toString().replace("-", "").take(10).uppercase()
         if (phone2.isNotBlank()) phone2ById[id] = phone2.filter { it.isDigit() || it == '+' }
+        if (points > 0) pointsById[id] = points
         val createdAt = now()
         val snaps = items.zip(b.lines).map { (i, l) ->
             OrderItemSnapshot(i.displayTitle(), i.productUrl ?: i.saUrl, i.imageUrl, i.localImagePath, i.size, i.color,
@@ -406,6 +408,7 @@ class SheinRepository(
             order.address?.let { put("address", kotlinx.serialization.json.JsonPrimitive(it)) }
             order.notes?.let { put("notes", kotlinx.serialization.json.JsonPrimitive(it)) }
             phone2ById[order.id]?.let { put("phone2", kotlinx.serialization.json.JsonPrimitive(it)) }
+            pointsById[order.id]?.let { put("points_used", kotlinx.serialization.json.JsonPrimitive(it)) }
             put("items", items)
             put("subtotal_egp", kotlinx.serialization.json.JsonPrimitive(BigDecimal(order.subtotalEgp)))
             put("delivery_fee_egp", kotlinx.serialization.json.JsonPrimitive(BigDecimal(order.deliveryFeeEgp)))

@@ -371,6 +371,14 @@ class DealsRepository(
         return Triple(o.str("query"), o.str("what"), o.str("error"))
     }
 
+    // ───────── «نقاط لُقطة», invites, the owner's stats, deal opens
+    suspend fun myPoints(): Int = supabase.rpcWith("my_points", buildJsonObject { }).trim().toIntOrNull() ?: 0
+    suspend fun myInviteCode(): String? = supabase.rpcWith("my_invite_code", buildJsonObject { }).trim().trim('"').takeIf { it.length in 4..12 }
+    /** "ok" or a reason in Arabic */
+    suspend fun useInvite(code: String): String = supabase.rpcWith("use_invite", buildJsonObject { put("p_code", code.trim()) }).trim().trim('"')
+    suspend fun adminStats(): JsonObject = json.parseToJsonElement(supabase.rpcWith("admin_stats", buildJsonObject { })).jsonObject
+    suspend fun countOpen(id: String) { runCatching { supabase.rpcWith("count_open", buildJsonObject { put("p_deal", id) }) } }
+
     suspend fun trendingSearches(): List<String> =
         rows(supabase.rpcWith("trending_searches", buildJsonObject { put("p_limit", 10) })).mapNotNull { it.str("q") }
 

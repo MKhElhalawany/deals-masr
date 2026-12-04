@@ -340,8 +340,10 @@ async function submissionNotify(id: number) {
 
 /** Approved share → a post in «عروض مجمعة» (channel "community"), with the page's own title / picture / price. */
 async function publishSubmission(id: number) {
-  const sub = (await select(`deal_submissions?select=id,url,note,price&id=eq.${id}`))[0];
+  const sub = (await select(`deal_submissions?select=id,url,note,price,user_id&id=eq.${id}`))[0];
   if (!sub) return;
+  // thank the customer: 50 «نقاط لُقطة» for a shared deal that got published
+  await rest("POST", "points_ledger", [{ user_id: sub.user_id, delta: 50, reason: "share", ref: String(id) }], "return=minimal,resolution=ignore-duplicates").catch(() => {});
   const p = await Promise.race([WS.pagePrice(sub.url).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 8000))]);
   const title = (p?.title ?? "").replace(/\s*[|\-–].{0,40}$/, "").trim();
   await rest("POST", "tg_posts", [{ channel: "community", post_id: id, text: ["👥 من عملاء لُقطة", title, sub.note].filter(Boolean).join("\n"),
@@ -366,6 +368,7 @@ async function notifyOwner(o: any) {
   ].filter(Boolean).join("\n"));
   const head = [`🛍️ طلب شي إن جديد #${o.id}`, `العميل: ${o.customer_name} — ${o.customer_phone}` + (o.phone2 ? ` / ${o.phone2}` : ""),
     `العنوان: ${o.address ?? "-"}`, ...lines, `الشحن: ${o.delivery_fee_egp} ج.م`, `💰 الإجمالي: ${o.total_egp} ج.م`,
+    ...(Number(o.points_used) > 0 ? [`🎁 استخدم ${o.points_used} نقطة = خصم ${Math.floor(Number(o.points_used) / 10)} ج.م من الباقي عند الاستلام`] : []),
     `💵 الديبوزت (50%): ${o.deposit_egp} ج.م`];
   let sent = false;
 
@@ -390,7 +393,7 @@ async function notifyOwner(o: any) {
 }
 
 async function runOrder(id: string) {
-  const o = (await select(`orders?select=id,user_id,status,customer_name,customer_phone,phone2,address,items,delivery_fee_egp,total_egp,deposit_path,deposit_egp,owner_notified&id=eq.${encodeURIComponent(id)}`))[0];
+  const o = (await select(`orders?select=id,user_id,status,customer_name,customer_phone,phone2,address,items,delivery_fee_egp,total_egp,deposit_path,deposit_egp,owner_notified,points_used&id=eq.${encodeURIComponent(id)}`))[0];
   if (!o) return { skipped: true };
   const wa = o.status === "submitted" && !o.owner_notified ? await notifyOwner(o) : false;
   if (wa) await rest("PATCH", `orders?id=eq.${o.id}`, { owner_notified: true });

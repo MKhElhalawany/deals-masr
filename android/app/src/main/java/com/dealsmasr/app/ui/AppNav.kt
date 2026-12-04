@@ -176,7 +176,8 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
                 )
             }
             composable("search?q={q}", arguments = listOf(navArgument("q") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
-                SearchScreen(e.arguments?.getString("q"), onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") })
+                SearchScreen(e.arguments?.getString("q"), onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") },
+                    onShein = { u -> nav.navigate("shein?u=" + URLEncoder.encode(u, "UTF-8")) })
             }
             composable("shein?u={u}", arguments = listOf(navArgument("u") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
                 com.dealsmasr.app.ui.shein.SheinStoreScreen(
@@ -199,7 +200,14 @@ fun AppNav(external: ExternalNav, onExternalConsumed: () -> Unit, sharedText: St
             composable("favorites") {
                 FavoritesScreen(onBack = { nav.popBackStack() }, onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") })
             }
-            composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onAdminOrders = { nav.navigate("admin_orders") }) }
+            composable("settings") { SettingsScreen(onBack = { nav.popBackStack() }, onAdminOrders = { nav.navigate("admin_orders") },
+                onAdminStats = { nav.navigate("admin_stats") }) }
+            composable("admin_stats") { com.dealsmasr.app.ui.admin.AdminStatsScreen(onBack = { nav.popBackStack() }) }
+            composable("compare/{a}/{b}") { e ->
+                com.dealsmasr.app.ui.product.CompareScreen(java.net.URLDecoder.decode(e.arguments?.getString("a").orEmpty(), "UTF-8"),
+                    java.net.URLDecoder.decode(e.arguments?.getString("b").orEmpty(), "UTF-8"), onBack = { nav.popBackStack() },
+                    onProduct = { nav.navigate("product/${URLEncoder.encode(it, "UTF-8")}") })
+            }
             composable("admin_orders") { com.dealsmasr.app.ui.admin.AdminOrdersScreen(onBack = { nav.popBackStack() }) }
             composable("checkout") {
                 CheckoutScreen(onBack = { nav.popBackStack() }, onPlaced = { id ->

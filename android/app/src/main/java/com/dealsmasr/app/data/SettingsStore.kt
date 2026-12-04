@@ -102,6 +102,7 @@ class SettingsStore(private val context: Context, private val json: Json) {
         val onboarded = booleanPreferencesKey("onboarded_interests")
         val crazyNotify = booleanPreferencesKey("crazy_notify")
         val crazySeen = longPreferencesKey("crazy_last_seen")
+        val followed = stringPreferencesKey("followed_stores")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p -> p.toSettings() }
@@ -164,6 +165,9 @@ class SettingsStore(private val context: Context, private val json: Json) {
     suspend fun setLanguage(v: String) = context.dataStore.edit { it[K.language] = if (v == "en") "en" else "ar" }
     /** learned interest weights (JSON map "kind:value" → score), kept only on this phone */
     suspend fun interests(): String = context.dataStore.data.first()[K.interests].orEmpty()
+    /** «تابع متجر»: store ids the user follows (notified of their big new deals) */
+    val followedStores: Flow<Set<String>> = context.dataStore.data.map { p -> p[K.followed].orEmpty().split(',').filter { it.isNotBlank() }.toSet() }
+    suspend fun setFollowed(ids: Set<String>) = context.dataStore.edit { it[K.followed] = ids.joinToString(",") }
     suspend fun onboarded(): Boolean = context.dataStore.data.first()[K.onboarded] == true
     suspend fun setOnboarded() = context.dataStore.edit { it[K.onboarded] = true }
     suspend fun setInterests(v: String) = context.dataStore.edit { it[K.interests] = v }

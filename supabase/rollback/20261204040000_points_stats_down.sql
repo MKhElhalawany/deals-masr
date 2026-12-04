@@ -1,0 +1,13 @@
+drop function if exists public.admin_stats();
+drop function if exists public.count_open(text);
+drop table if exists public.deal_opens;
+drop trigger if exists order_points_refund on public.orders;
+drop trigger if exists order_points on public.orders;
+drop function if exists app_private.order_points_refund();
+drop function if exists app_private.order_points();
+alter table public.orders drop column if exists points_used;
+drop function if exists public.use_invite(text);
+drop function if exists public.my_invite_code();
+drop table if exists public.invites;
+drop function if exists public.my_points();
+drop table if exists public.points_ledger;

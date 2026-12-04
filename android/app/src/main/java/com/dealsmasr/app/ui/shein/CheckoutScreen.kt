@@ -141,6 +141,14 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
                     proof?.let { com.dealsmasr.app.ui.components.NetImage(it.toString(), Modifier.fillMaxWidth().height(160.dp)) }
                 }
             }
+            // 🎁 «نقاط لُقطة»: 10 points = 1 EGP off what's paid on delivery
+            var myPoints by remember { mutableStateOf(0) }
+            var usePoints by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) { myPoints = runCatching { c.deals.myPoints() }.getOrDefault(0) }
+            if (myPoints >= 10) Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Checkbox(usePoints, { usePoints = it })
+                Text("🎁 استخدم نقاطي: $myPoints نقطة = خصم ${myPoints / 10} ج.م من الباقي عند الاستلام", style = MaterialTheme.typography.bodySmall)
+            }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Button(
                 onClick = {
@@ -149,7 +157,8 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
                         val id = placedId ?: runCatching {
                             prefs.edit().putString("gov", gov).putString("city", city).putString("district", district)
                                 .putString("building", building).putString("flat", flat).putString("detail", address.trim()).apply()
-                            c.shein.submitOrder(name.trim(), phone.replace(" ", ""), fullAddress, "", phone2.replace(" ", ""))
+                            c.shein.submitOrder(name.trim(), phone.replace(" ", ""), fullAddress, "", phone2.replace(" ", ""),
+                                if (usePoints) myPoints.coerceAtMost(5000) else 0)
                         }.fold({ o -> if (!o.synced) { error = "مفيش اتصال بالسيرفر دلوقتي، جرب تاني"; null } else o.id }, { error = it.userMessage(); null })
                         if (id != null) {
                             placedId = id

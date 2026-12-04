@@ -1,5 +1,6 @@
 package com.dealsmasr.app.work
 
+import kotlinx.coroutines.flow.first
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -94,6 +95,16 @@ class DealRefreshWorker(ctx: Context, params: WorkerParameters) : CoroutineWorke
                 }
             }
             if (s.notificationsEnabled && s.crazyNotify) runCatching { crazyDeals(c) }
+            // 🏬 «تابع متجر»: new deals ≥50% from stores the user follows (max 2 per run)
+            if (s.notificationsEnabled) runCatching {
+                val follow = c.settings.followedStores.first()
+                if (follow.isNotEmpty()) events.filter { it.kind == com.dealsmasr.app.data.DealEvent.Kind.NEW && it.deal.marketplace in follow && it.deal.discountPct >= 50 }
+                    .sortedByDescending { it.deal.discountPct }.take(2).forEach { e ->
+                        Notifier.show(applicationContext, ("fs" + e.deal.id).hashCode(), Notifier.CH_DEALS,
+                            "🏬 عرض جديد من ${e.deal.marketplaceName} اللي بتتابعه",
+                            "${e.deal.title.take(70)} — ${com.dealsmasr.app.core.Money.egp(e.deal.currentPrice)} (-${e.deal.discountPct.toInt()}%)", "product/${e.deal.id}")
+                    }
+            }
             runCatching { DealsWidget.refresh(applicationContext) }
             runCatching { OrderEvents.check(applicationContext, c) }
             Result.success()

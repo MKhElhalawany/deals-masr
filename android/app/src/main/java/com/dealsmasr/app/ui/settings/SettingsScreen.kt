@@ -55,7 +55,7 @@ import java.math.BigDecimal
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onAdminOrders: () -> Unit = {}) {
+fun SettingsScreen(onBack: () -> Unit, onAdminOrders: () -> Unit = {}, onAdminStats: () -> Unit = {}) {
     val c = appContainer()
     val scope = rememberCoroutineScope()
     val ctx = LocalContext.current
@@ -84,6 +84,7 @@ fun SettingsScreen(onBack: () -> Unit, onAdminOrders: () -> Unit = {}) {
                     Text(a.profile.fullName ?: "—", fontWeight = FontWeight.SemiBold)
                     Text(listOfNotNull(a.email, a.profile.phone).joinToString(" · "), style = MaterialTheme.typography.bodySmall)
                     if (a.profile.isAdmin) Button(onClick = onAdminOrders, modifier = Modifier.fillMaxWidth()) { Text("إدارة الطلبات (أدمن)") }
+                    if (a.profile.isAdmin) Button(onClick = onAdminStats, modifier = Modifier.fillMaxWidth()) { Text("📊 إحصائيات التطبيق (أدمن)") }
                     OutlinedButton(onClick = { scope.launch { c.auth.signOut() } }) { Text("تسجيل الخروج") }
                     var confirmDelete by remember { mutableStateOf(false) }
                     var deleteMsg by remember { mutableStateOf<String?>(null) }
@@ -114,11 +115,46 @@ fun SettingsScreen(onBack: () -> Unit, onAdminOrders: () -> Unit = {}) {
                     Button(onClick = { com.dealsmasr.app.ui.product.openUrl(ctx, "https://t.me/$ch") }, modifier = Modifier.fillMaxWidth()) { Text("تابع القناة") }
                 }
             }
-            Section("👥 ادعي صحابك") {
-                Text("كل ما صحابك يستخدموا لُقطة، العروض اللي بيشاركوها والتصويت بيبقى أحسن للكل.", style = MaterialTheme.typography.bodySmall)
-                Button(onClick = {
-                    com.dealsmasr.app.ui.product.shareText(ctx, "بقيت بلاقي أكبر خصومات مصر في مكان واحد ⚡ نزّل «لُقطة» وجرّب:")
-                }, modifier = Modifier.fillMaxWidth()) { Text("ابعت الدعوة على واتساب أو أي مكان") }
+            if (authState is AuthState.SignedIn) Section("🎁 نقاطي") {
+                var pts by remember { mutableStateOf<Int?>(null) }
+                var code by remember { mutableStateOf<String?>(null) }
+                var friend by remember { mutableStateOf("") }
+                var msg by remember { mutableStateOf<String?>(null) }
+                LaunchedEffect(Unit) {
+                    pts = runCatching { c.deals.myPoints() }.getOrNull()
+                    code = runCatching { c.deals.myInviteCode() }.getOrNull()
+                }
+                Text("رصيدك: ${pts ?: "…"} نقطة" + (pts?.takeIf { it >= 10 }?.let { " (= ${it / 10} ج.م خصم على طلب شي إن)" } ?: ""), fontWeight = FontWeight.SemiBold)
+                Text("• 50 نقطة لكل عرض تشاركه ويتنشر\n• 50 نقطة ليك و50 لصاحبك لما يكتب كودك\n• كل 10 نقط = 1 ج.م بتتخصم من الباقي عند استلام طلب شي إن",
+                    style = MaterialTheme.typography.bodySmall)
+                code?.let { cd ->
+                    Button(onClick = {
+                        com.dealsmasr.app.ui.product.shareText(ctx, "بقيت بلاقي أكبر خصومات مصر في مكان واحد ⚡ نزّل «لُقطة» واكتب كودي $cd في الإعدادات وخد 50 نقطة هدية:")
+                    }, modifier = Modifier.fillMaxWidth()) { Text("👥 ابعت كودك ($cd) لصحابك") }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(friend, { friend = it.uppercase().take(12) }, Modifier.weight(1f),
+                        singleLine = true, label = { Text("كود صاحبك") })
+                    OutlinedButton(enabled = friend.length >= 4, onClick = {
+                        scope.launch {
+                            val r = runCatching { c.deals.useInvite(friend) }.getOrElse { "مقدرناش نوصل للسيرفر، جرّب تاني" }
+                            msg = if (r == "ok") "🎉 خدت 50 نقطة!" else r
+                            if (r == "ok") { friend = ""; pts = runCatching { c.deals.myPoints() }.getOrNull() }
+                        }
+                    }) { Text("تفعيل") }
+                }
+                msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+            }
+            Section("🏬 تابع متجر") {
+                val followed by c.settings.followedStores.collectAsStateWithLifecycle(emptySet())
+                Text("هنبعتلك إشعار لما متجر بتتابعه ينزل عرض جديد بخصم 50% أو أكتر.", style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.dealsmasr.app.ui.deals.STORES.forEach { (id, name) ->
+                        androidx.compose.material3.FilterChip(id in followed, onClick = {
+                            scope.launch { c.settings.setFollowed(if (id in followed) followed - id else followed + id) }
+                        }, label = { Text(name) })
+                    }
+                }
             }
             Section("الإشعارات") {
                 Toggle("نبهني بالعروض الجديدة", st.notificationsEnabled) { on ->

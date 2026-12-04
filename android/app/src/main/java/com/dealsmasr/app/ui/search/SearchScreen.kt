@@ -163,7 +163,7 @@ class SearchViewModel(private val repo: DealsRepository) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
+fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit, onShein: (String) -> Unit = {}) {
     val vm = appViewModel { SearchViewModel(it.deals) }
     val s by vm.state.collectAsStateWithLifecycle()
     val favs by vm.favoriteIds.collectAsStateWithLifecycle()
@@ -187,12 +187,13 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
     // 📷 search by photo: pick a picture (gallery or camera roll, no permission) → the AI names the product → normal search
     val scopeP = androidx.compose.runtime.rememberCoroutineScope()
     var photoMsg by remember { mutableStateOf<String?>(null) }
+    var photoQuery by remember { mutableStateOf<String?>(null) }
     val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             photoMsg = "📷 بنشوف الصورة…"
             scopeP.launch {
                 val (q, what, err) = runCatching { vm.repoImageSearch(ctxV, uri) }.getOrElse { Triple(null, null, "مقدرناش نوصل للسيرفر، جرّب تاني") }
-                if (q != null) { photoMsg = what?.let { "📷 $it" }; vm.setQuery(q); keyboard?.hide(); vm.search() } else photoMsg = err
+                if (q != null) { photoMsg = what?.let { "📷 $it" }; photoQuery = q; vm.setQuery(q); keyboard?.hide(); vm.search() } else photoMsg = err
             }
         }
     }
@@ -229,6 +230,11 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
             )
             photoMsg?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary) }
+            photoQuery?.let { pq ->
+                androidx.compose.material3.OutlinedButton(onClick = {
+                    onShein("https://ar.shein.com/pdsearch/" + android.net.Uri.encode(pq) + "/")
+                }, modifier = Modifier.padding(horizontal = 12.dp)) { Text("🛍️ دوّر على حاجة زيها في شي إن") }
+            }
             // one compact row instead of three: store · discount · sort (each opens a small list)
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {

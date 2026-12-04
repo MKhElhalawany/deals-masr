@@ -174,7 +174,9 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                 }
                 Text("الخصم ده نازل من ${relativeTime(d.dealSince)}", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                LaunchedEffect(d.id) { c.deals.countOpen(d.id) }
                 HeatButton(d.id)
+                CompareButton(d)
                 VerifyDeal(d.id)
                 CheaperAlternatives(d)
                 Button(onClick = { openUrl(ctx, d.url) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -282,6 +284,30 @@ fun FavoritesScreen(onBack: () -> Unit, onProduct: (String) -> Unit) {
     }
 }
 
+
+/** ⚖️ compare two deals side by side: the first tap keeps this one, picking a second opens the comparison */
+object CompareTray { var first: com.dealsmasr.app.data.remote.DealDto? = null }
+
+@Composable
+private fun CompareButton(d: com.dealsmasr.app.data.remote.DealDto) {
+    val ctx = LocalContext.current
+    var first by remember { mutableStateOf(CompareTray.first) }
+    val f = first
+    androidx.compose.material3.OutlinedButton(onClick = {
+        when {
+            f == null || f.id == d.id -> { CompareTray.first = if (f?.id == d.id) null else d; first = CompareTray.first }
+            else -> ctx.startActivity(android.content.Intent(ctx, com.dealsmasr.app.MainActivity::class.java)
+                .putExtra(com.dealsmasr.app.work.Notifier.EXTRA_ROUTE, "compare/${java.net.URLEncoder.encode(f.id, "UTF-8")}/${java.net.URLEncoder.encode(d.id, "UTF-8")}")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+    }, modifier = Modifier.fillMaxWidth()) {
+        Text(when {
+            f == null -> "⚖️ قارنه بمنتج تاني"
+            f.id == d.id -> "✓ اتحفظ للمقارنة — افتح منتج تاني ودوس «قارن» (دوس هنا للإلغاء)"
+            else -> "⚖️ قارنه بـ «${f.title.take(25)}…»"
+        }, maxLines = 2)
+    }
+}
 
 /** «بدائل أرخص»: similar products on offer for less (from the deals we track) */
 @Composable

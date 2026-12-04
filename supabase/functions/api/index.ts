@@ -602,7 +602,7 @@ async function imageSearch(b: any) {
 /** «احذف حسابي» (store requirement): the account and everything tied to it. Orders in progress are kept anonymous
  *  for the shop's accounting (name / phone / address wiped). */
 async function deleteAccount(uid: string) {
-  await rest("PATCH", `orders?user_id=eq.${uid}`, { customer_name: "محذوف", customer_phone: "", address: null }, "return=minimal").catch(() => {});
+  await rest("PATCH", `orders?user_id=eq.${uid}`, { customer_name: "محذوف", customer_phone: "00000000", address: null }, "return=minimal").catch(() => {});
   const r = await fetch(`${URL_}/auth/v1/admin/users/${uid}`, { method: "DELETE", headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
   if (!r.ok) {
     // something still points at the user: detach the orders and try again
