@@ -137,8 +137,6 @@ fun HomeScreen(
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshIfStale() }
     val ctxU = androidx.compose.ui.platform.LocalContext.current
-    var updateUrl by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { updateUrl = com.dealsmasr.app.core.UpdateCheck.newer(ctxU) }
     // first run: «بتهتم بإيه؟» → a personal «مختار ليك» from day one
     val app = com.dealsmasr.app.ui.appContainer()
     var askInterests by remember { mutableStateOf(false) }
@@ -200,38 +198,6 @@ fun HomeScreen(
                             Text("بنجمعلك أكبر الخصومات الحقيقية في مصر لحظة بلحظة", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 18.dp))
                             SearchEntry(onSearch)
-                        }
-                    }
-                }
-                updateUrl?.let { u ->
-                    item(key = "update") {
-                        val upd by com.dealsmasr.app.core.SelfUpdate.state.collectAsStateWithLifecycle()
-                        val scopeU = androidx.compose.runtime.rememberCoroutineScope()
-                        androidx.compose.material3.Surface(onClick = { scopeU.launch { com.dealsmasr.app.core.SelfUpdate.start(ctxU, u) } },
-                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = Color(0xFF2A2350),
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Text("🚀", style = MaterialTheme.typography.headlineSmall)
-                                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                                    Text("نسخة جديدة من لُقطة", color = Color.White, fontWeight = FontWeight.Bold)
-                                    val sub = when (val st = upd) {
-                                        is com.dealsmasr.app.core.SelfUpdate.State.Downloading ->
-                                            (if (st.small) "بيحمّل التعديلات بس" else "بيتحمّل") + (if (st.mb > 0) " (%.1f ميجا)".format(st.mb) else "") + "… ${st.pct}%"
-                                        is com.dealsmasr.app.core.SelfUpdate.State.Preparing -> "بيجهّز النسخة الجديدة… ${st.pct}%"
-                                        com.dealsmasr.app.core.SelfUpdate.State.Installing -> "بيتثبّت… وافق على رسالة أندرويد"
-                                        is com.dealsmasr.app.core.SelfUpdate.State.Failed -> st.msg
-                                        else -> "فيها مميزات وتصليحات — دوس وهيتحدّث لوحده"
-                                    }
-                                    Text(sub, color = Color(0xFFCFC9FF), style = MaterialTheme.typography.bodySmall)
-                                    when (val st = upd) { is com.dealsmasr.app.core.SelfUpdate.State.Downloading -> st.pct
-                                        is com.dealsmasr.app.core.SelfUpdate.State.Preparing -> st.pct; else -> null }?.let { pct ->
-                                        androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f },
-                                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = Color(0xFFE9B949))
-                                    }
-                                }
-                                Text(if (upd is com.dealsmasr.app.core.SelfUpdate.State.Downloading || upd is com.dealsmasr.app.core.SelfUpdate.State.Preparing || upd is com.dealsmasr.app.core.SelfUpdate.State.Installing) "…" else "حدّث",
-                                    color = Color(0xFFE9B949), fontWeight = FontWeight.Bold)
-                            }
                         }
                     }
                 }

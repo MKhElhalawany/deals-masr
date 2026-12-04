@@ -16,12 +16,13 @@ object UpdateCheck {
     private const val API = "https://api.github.com/repos/MKhElhalawany/deals-masr/releases/latest"
 
     /** download link of a newer build, or null */
-    suspend fun newer(ctx: Context): String? = withContext(Dispatchers.IO) {
+    suspend fun newer(ctx: Context, maxAgeMs: Long = 10 * 60_000L): String? = withContext(Dispatchers.IO) {
         if (BuildConfig.BUILD_RUN <= 0 || !ctx.packageName.endsWith(".debug")) return@withContext null
         val p = ctx.getSharedPreferences("update_check", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         var run = p.getInt("latest_run", 0); var url = p.getString("latest_url", null)
-        if (now - p.getLong("checked", 0) > 12 * 3_600_000L) runCatching {
+        // looked again every time the app opens (at most every 10 minutes — GitHub allows 60 looks an hour)
+        if (run <= BuildConfig.BUILD_RUN || now - p.getLong("checked", 0) > maxAgeMs) runCatching {
             val c = URL(API).openConnection() as HttpURLConnection
             c.connectTimeout = 8000; c.readTimeout = 8000; c.setRequestProperty("Accept", "application/vnd.github+json")
             val o = JSONObject(c.inputStream.bufferedReader().use { it.readText() })

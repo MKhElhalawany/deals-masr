@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 if (intro) com.dealsmasr.app.ui.theme.AppSplash { intro = false }
+                else if (authState is AuthState.SignedIn) com.dealsmasr.app.ui.UpdateDialog()
               }
             }
         }

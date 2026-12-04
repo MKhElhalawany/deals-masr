@@ -28,6 +28,8 @@ object SelfUpdate {
         /** building the new version on the phone from the installed one + the patch */
         data class Preparing(val pct: Int) : State
         data object Installing : State
+        /** Android wants the owner to confirm («تحديث؟») — the app's screen opens it */
+        data class Confirm(val intent: Intent) : State
         data class Failed(val msg: String) : State
     }
 
@@ -36,7 +38,7 @@ object SelfUpdate {
 
     internal fun set(s: State) { _state.value = s }
 
-    private fun busy() = _state.value.let { it is State.Downloading || it is State.Preparing || it is State.Installing }
+    private fun busy() = _state.value.let { it is State.Downloading || it is State.Preparing || it is State.Installing || it is State.Confirm }
 
     suspend fun start(ctx: Context, url: String) {
         if (busy()) return
@@ -203,8 +205,8 @@ class UpdateResultReceiver : BroadcastReceiver() {
                 @Suppress("DEPRECATION")
                 val confirm = (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
                     else intent.getParcelableExtra(Intent.EXTRA_INTENT)) ?: return
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                runCatching { ctx.startActivity(confirm) }
+                // the open screen launches it (an app in front may open screens; a background receiver often may not)
+                SelfUpdate.set(SelfUpdate.State.Confirm(confirm))
             }
             PackageInstaller.STATUS_SUCCESS -> SelfUpdate.set(SelfUpdate.State.Idle)   // the app restarts on the new version
             PackageInstaller.STATUS_FAILURE_ABORTED -> SelfUpdate.set(SelfUpdate.State.Idle)   // the user said «لأ»
