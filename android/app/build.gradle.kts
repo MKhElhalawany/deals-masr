@@ -14,8 +14,8 @@ android {
         applicationId = "com.dealsmasr.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 68
-        versionName = "6.7.1"
+        versionCode = 69
+        versionName = "6.7.2"
         // phones only (ARM): drops the emulator/Chromebook (x86) copies of the native libraries — about 14 MB smaller.
         // The emulator test build keeps them.
         if (!project.hasProperty("qa")) ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
@@ -24,6 +24,8 @@ android {
         // Supabase project URL + public anon/publishable key (not secret; data is protected by RLS).
         // Supplied via -PsupabaseUrl / -PsupabaseAnonKey or env SUPABASE_URL / SUPABASE_ANON_KEY — never committed.
         fun prop(name: String, env: String) = ((project.findProperty(name) as String?) ?: System.getenv(env)).orEmpty().trim()
+        // CI run number of this build: the app compares it with the newest published APK to offer an update
+        buildConfigField("int", "BUILD_RUN", (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toIntOrNull()?.toString() ?: "0")
         // QA build only (CI test run on an emulator): lets the test sign in a throw-away test account from the launch intent
         buildConfigField("boolean", "QA_LOGIN", if (project.hasProperty("qa")) "true" else "false")
         buildConfigField("String", "SUPABASE_URL", "\"${prop("supabaseUrl", "SUPABASE_URL")}\"")

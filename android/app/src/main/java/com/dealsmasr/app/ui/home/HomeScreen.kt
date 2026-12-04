@@ -136,6 +136,9 @@ fun HomeScreen(
     val vm = appViewModel { DealsViewModel(it.deals, it.settings) }
     val s by vm.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { vm.refreshIfStale() }
+    val ctxU = androidx.compose.ui.platform.LocalContext.current
+    var updateUrl by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { updateUrl = com.dealsmasr.app.core.UpdateCheck.newer(ctxU) }
     // first run: «بتهتم بإيه؟» → a personal «مختار ليك» from day one
     val app = com.dealsmasr.app.ui.appContainer()
     var askInterests by remember { mutableStateOf(false) }
@@ -197,6 +200,22 @@ fun HomeScreen(
                             Text("بنجمعلك أكبر الخصومات الحقيقية في مصر لحظة بلحظة", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 18.dp))
                             SearchEntry(onSearch)
+                        }
+                    }
+                }
+                updateUrl?.let { u ->
+                    item(key = "update") {
+                        androidx.compose.material3.Surface(onClick = { com.dealsmasr.app.ui.product.openUrl(ctxU, u) },
+                            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), color = Color(0xFF2A2350),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+                            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text("🚀", style = MaterialTheme.typography.headlineSmall)
+                                Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                    Text("نسخة جديدة من لُقطة", color = Color.White, fontWeight = FontWeight.Bold)
+                                    Text("فيها مميزات وتصليحات — دوس عشان تحمّلها", color = Color(0xFFCFC9FF), style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("حدّث", color = Color(0xFFE9B949), fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
