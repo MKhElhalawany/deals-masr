@@ -176,8 +176,8 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LaunchedEffect(d.id) { c.deals.countOpen(d.id) }
                 VerifyDeal(d.id)       // «يستاهل ولا لأ؟» first
-                HeatButton(d.id)       // then the reactions
                 CompareButton(d)       // then «قارنه بمنتج تاني»
+                HeatButton(d.id)       // then the reactions
                 CheaperAlternatives(d)
                 Button(onClick = { openUrl(ctx, d.url) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
