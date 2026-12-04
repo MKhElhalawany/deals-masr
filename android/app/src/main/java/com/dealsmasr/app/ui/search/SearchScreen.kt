@@ -154,6 +154,8 @@ class SearchViewModel(private val repo: DealsRepository) : ViewModel() {
 
     fun toggleFavorite(d: DealDto) = viewModelScope.launch { repo.toggleFavorite(d, d.id in favoriteIds.value) }
 
+    suspend fun repoImageSearch(ctx: android.content.Context, uri: android.net.Uri) = repo.imageSearch(ctx, uri)
+
     fun createAlert(query: String, minDiscount: Int, maxPrice: Double? = null) = viewModelScope.launch {
         repo.addAlert(query, minDiscount, _state.value.filters.stores, maxPrice ?: _state.value.filters.maxPrice)
     }
@@ -182,6 +184,18 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
         }
     }
     val ctxV = androidx.compose.ui.platform.LocalContext.current
+    // 📷 search by photo: pick a picture (gallery or camera roll, no permission) → the AI names the product → normal search
+    val scopeP = androidx.compose.runtime.rememberCoroutineScope()
+    var photoMsg by remember { mutableStateOf<String?>(null) }
+    val pickPhoto = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            photoMsg = "📷 بنشوف الصورة…"
+            scopeP.launch {
+                val (q, what, err) = runCatching { vm.repoImageSearch(ctxV, uri) }.getOrElse { Triple(null, null, "مقدرناش نوصل للسيرفر، جرّب تاني") }
+                if (q != null) { photoMsg = what?.let { "📷 $it" }; vm.setQuery(q); keyboard?.hide(); vm.search() } else photoMsg = err
+            }
+        }
+    }
     Scaffold { pad ->
         Column(Modifier.padding(pad)) {
             OutlinedTextField(
@@ -193,7 +207,10 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
                 trailingIcon = {
                     Row {
                         if (s.query.isNotEmpty()) IconButton(onClick = { vm.setQuery("") }) { Icon(Icons.Outlined.Clear, "مسح") }
-                        else IconButton(onClick = {
+                        if (s.query.isEmpty()) IconButton(onClick = {
+                            pickPhoto.launch(androidx.activity.result.PickVisualMediaRequest(androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        }) { Text("📷") }
+                        if (s.query.isEmpty()) IconButton(onClick = {
                             val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                                 .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
@@ -210,6 +227,8 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide(); vm.search() }),
             )
+            photoMsg?.let { Text(it, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary) }
             // one compact row instead of three: store · discount · sort (each opens a small list)
             LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {

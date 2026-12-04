@@ -580,6 +580,25 @@ async function phoneReport(b: any, uid: string) {
   return { saved, events, added };
 }
 
+/** 📷 search by photo: the free AI looks at the customer's picture and says what the product is, in search words. */
+async function imageSearch(b: any) {
+  const data = String(b.image ?? "");
+  const mime = /^image\/(jpeg|png|webp)$/.test(String(b.mime)) ? String(b.mime) : "image/jpeg";
+  if (data.length < 1000 || data.length > 2_800_000) return { error: "الصورة مش واضحة أو كبيرة قوي" };
+  const g = await within(gemini("You identify products in photos for an Egyptian deals app. Say what the main product is, as a shopper " +
+    'would search for it. Reply JSON {"query":"short search words: brand + product type + model if readable, in English",' +
+    '"query_ar":"the same in Egyptian Arabic","what":"one short Arabic sentence describing the product"}. ' +
+    'If there is no product in the photo reply {"query":""}.',
+    [{ role: "user", text: "What product is this?", image: { mime, data } }], { json: true, maxTokens: 200, temperature: 0, timeoutMs: 30_000 }), 32_000, null);
+  if (!g) return { error: "الذكاء الاصطناعي مشغول، جرّب كمان شوية" };
+  try {
+    const o = JSON.parse(g.text);
+    const q = String(o.query ?? "").trim().slice(0, 80), qa = String(o.query_ar ?? "").trim().slice(0, 80);
+    if (!q && !qa) return { error: "مش لاقي منتج واضح في الصورة — جرّب صورة أقرب" };
+    return { query: q || qa, query_ar: qa, what: String(o.what ?? "").slice(0, 160) };
+  } catch { return { error: "مقدرناش نفهم الصورة، جرّب تاني" }; }
+}
+
 /** «احذف حسابي» (store requirement): the account and everything tied to it. Orders in progress are kept anonymous
  *  for the shop's accounting (name / phone / address wiped). */
 async function deleteAccount(uid: string) {
@@ -603,6 +622,7 @@ Deno.serve(async (req) => {
     let out: unknown;
     if (b.action === "delete_account") out = await deleteAccount(uid);
     else if (b.action === "search") out = await search(b, uid);
+    else if (b.action === "image_search") out = await imageSearch(b);
     else if (b.action === "verify") out = await verify(String(b.deal_id ?? ""));
     else if (b.action === "chat") out = await chat(b, uid);
     else if (b.action === "status") out = { ai: geminiConfigured() };

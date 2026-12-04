@@ -356,6 +356,21 @@ class DealsRepository(
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
 
+    /** 📷 photo → (search words, short description) or an error message */
+    suspend fun imageSearch(ctx: android.content.Context, uri: android.net.Uri): Triple<String?, String?, String?> {
+        val bytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val src = ctx.contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it) } ?: return@withContext null
+            val s = 900f / maxOf(src.width, src.height)
+            val bmp = if (s < 1f) android.graphics.Bitmap.createScaledBitmap(src, (src.width * s).toInt(), (src.height * s).toInt(), true) else src
+            java.io.ByteArrayOutputStream().also { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, it) }.toByteArray()
+        } ?: return Triple(null, null, "مقدرناش نفتح الصورة")
+        val o = json.parseToJsonElement(supabase.fnSlow("api", buildJsonObject {
+            put("action", "image_search"); put("mime", "image/jpeg")
+            put("image", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+        })).jsonObject
+        return Triple(o.str("query"), o.str("what"), o.str("error"))
+    }
+
     suspend fun trendingSearches(): List<String> =
         rows(supabase.rpcWith("trending_searches", buildJsonObject { put("p_limit", 10) })).mapNotNull { it.str("q") }
 
