@@ -356,6 +356,9 @@ class DealsRepository(
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
 
+    suspend fun trendingSearches(): List<String> =
+        rows(supabase.rpcWith("trending_searches", buildJsonObject { put("p_limit", 10) })).mapNotNull { it.str("q") }
+
     /** «بدائل أرخص»: same kind of product (same category, shared name words), cheaper than this one, still on offer */
     suspend fun cheaperAlternatives(d: DealDto, n: Int = 6): List<DealDto> {
         val stop = setOf("for", "with", "and", "the", "من", "مع", "لـ", "على", "في", "و", "new", "pcs", "piece")

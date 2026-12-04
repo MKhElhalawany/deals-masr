@@ -244,8 +244,11 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
             when {
                 s.loading -> SkeletonGrid()
                 s.error != null -> ErrorState(s.error!!, vm::search)
-                !s.searched -> MessageState(Icons.Outlined.Search, "ابحث في كل المتاجر مرة واحدة",
-                    "اكتب اسم المنتج واختار المتاجر ونسبة الخصم اللي تناسبك")
+                !s.searched -> Column {
+                    TrendingSearches { q -> vm.setQuery(q); keyboard?.hide(); vm.search() }
+                    MessageState(Icons.Outlined.Search, "ابحث في كل المتاجر مرة واحدة",
+                        "اكتب اسم المنتج أو دوس 🎤 وقوله بصوتك")
+                }
                 s.results.isEmpty() && s.checkingStores -> SkeletonGrid()
                 s.results.isEmpty() -> MessageState(Icons.Outlined.SearchOff, "مفيش عروض على «${s.query.trim()}» دلوقتي",
                     "أول ما ينزل عليه خصم في أي متجر هنبلغك فوراً.",
@@ -385,5 +388,22 @@ private fun MenuChip(label: String, active: Boolean, items: @Composable (close: 
         FilterChip(selected = active, onClick = { open = true }, label = { Text(label, maxLines = 1) },
             trailingIcon = { Text("▾") })
         androidx.compose.material3.DropdownMenu(open, { open = false }) { items { open = false } }
+    }
+}
+
+
+/** «🔥 الناس بتدوّر على»: what customers searched most in the last 3 days */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@androidx.compose.runtime.Composable
+private fun TrendingSearches(onPick: (String) -> Unit) {
+    val c = com.dealsmasr.app.ui.appContainer()
+    var list by remember { mutableStateOf<List<String>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) { list = runCatching { c.deals.trendingSearches() }.getOrDefault(emptyList()) }
+    if (list.isEmpty()) return
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Text("🔥 الناس بتدوّر على", style = MaterialTheme.typography.titleSmall)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            list.forEach { q -> AssistChip(onClick = { onPick(q) }, label = { Text(q) }) }
+        }
     }
 }

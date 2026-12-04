@@ -54,6 +54,7 @@ async function englishOf(q: string): Promise<string | null> {
 // ───────── search
 async function search(b: any, uid: string) {
   const q = String(b.q ?? "").trim().slice(0, 100);
+  if (q.length >= 3 && (Number(b.page) || 1) === 1) rest("POST", "rpc/count_search", { p_q: q }, "return=minimal").catch(() => {});
   const en = q ? await englishOf(q) : null;
   const variants = [q, en].filter((v): v is string => !!v).map(words).filter((w) => w.length);
   const f: string[] = ["select=" + COLS, "active=eq.true"];
