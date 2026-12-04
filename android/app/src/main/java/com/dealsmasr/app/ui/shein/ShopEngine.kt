@@ -148,7 +148,11 @@ internal object GeckoShop : ShopEngine {
             SheinWeb.log("engine_start_fail", "count=$n")
             if (n >= 2) { prefs.edit().putBoolean("broken", true).apply(); return false }
         }
-        return android.os.Process.is64Bit() && android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a")
+        // the engine's own libraries must really be on this phone for this app process (an x86 / 32-bit process, or a
+        // phone that didn't unpack them, would crash on start) — otherwise Android's browser is used
+        val libs = java.io.File(ctx.applicationInfo.nativeLibraryDir ?: "")
+        return android.os.Process.is64Bit() && android.os.Build.SUPPORTED_64_BIT_ABIS.contains("arm64-v8a") &&
+            java.io.File(libs, "libmozglue.so").exists() && java.io.File(libs, "libxul.so").exists()
     }
 
     private fun fail(ctx: Context, t: Throwable) {
