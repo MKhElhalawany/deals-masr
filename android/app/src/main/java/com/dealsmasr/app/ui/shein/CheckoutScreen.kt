@@ -145,7 +145,7 @@ fun CheckoutScreen(onBack: () -> Unit, onPlaced: (String) -> Unit) {
             var myPoints by remember { mutableStateOf(0) }
             var usePoints by remember { mutableStateOf(false) }
             LaunchedEffect(Unit) { myPoints = runCatching { c.deals.myPoints() }.getOrDefault(0) }
-            if (myPoints >= 10) Row(verticalAlignment = Alignment.CenterVertically) {
+            if (myPoints >= 10) androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 androidx.compose.material3.Checkbox(usePoints, { usePoints = it })
                 Text("🎁 استخدم نقاطي: $myPoints نقطة = خصم ${myPoints / 10} ج.م من الباقي عند الاستلام", style = MaterialTheme.typography.bodySmall)
             }
