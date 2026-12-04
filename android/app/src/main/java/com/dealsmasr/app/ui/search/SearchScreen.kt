@@ -175,6 +175,13 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
         else if (!s.searched) runCatching { focus.requestFocus() }
     }
 
+    // 🎤 voice search: Android's own speech recognition (Egyptian Arabic), no extra permission
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.let { said ->
+            vm.setQuery(said); keyboard?.hide(); vm.search()
+        }
+    }
+    val ctxV = androidx.compose.ui.platform.LocalContext.current
     Scaffold { pad ->
         Column(Modifier.padding(pad)) {
             OutlinedTextField(
@@ -186,6 +193,15 @@ fun SearchScreen(initialQuery: String?, onProduct: (String) -> Unit) {
                 trailingIcon = {
                     Row {
                         if (s.query.isNotEmpty()) IconButton(onClick = { vm.setQuery("") }) { Icon(Icons.Outlined.Clear, "مسح") }
+                        else IconButton(onClick = {
+                            val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
+                                .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "قول اسم المنتج…")
+                            runCatching { voice.launch(i) }.onFailure {
+                                android.widget.Toast.makeText(ctxV, "البحث بالصوت مش متاح على الموبايل ده", android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }) { Text("🎤") }
                         IconButton(onClick = { showFilters = true }) { Icon(Icons.Outlined.FilterList, "فلاتر") }
                     }
                 },

@@ -1,5 +1,6 @@
 package com.dealsmasr.app.ui.product
 
+import androidx.compose.foundation.background
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.unit.sp
 import android.content.Context
@@ -175,6 +176,7 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 HeatButton(d.id)
                 VerifyDeal(d.id)
+                CheaperAlternatives(d)
                 Button(onClick = { openUrl(ctx, d.url) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
                     Spacer(Modifier.width(8.dp))
@@ -280,6 +282,37 @@ fun FavoritesScreen(onBack: () -> Unit, onProduct: (String) -> Unit) {
     }
 }
 
+
+/** «بدائل أرخص»: similar products on offer for less (from the deals we track) */
+@Composable
+private fun CheaperAlternatives(d: com.dealsmasr.app.data.remote.DealDto) {
+    val c = appContainer()
+    val ctx = LocalContext.current
+    var list by remember(d.id) { mutableStateOf<List<com.dealsmasr.app.data.remote.DealDto>>(emptyList()) }
+    LaunchedEffect(d.id) { list = runCatching { c.deals.cheaperAlternatives(d) }.getOrDefault(emptyList()) }
+    if (list.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("💡 بدائل أرخص عليها خصم", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(list.size) { i ->
+                val o = list[i]
+                Surface(onClick = { ctx.startActivity(android.content.Intent(ctx, com.dealsmasr.app.MainActivity::class.java)
+                        .putExtra(com.dealsmasr.app.work.Notifier.EXTRA_ROUTE, "product/${o.id}")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)) },
+                    shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.width(150.dp)) {
+                    Column(Modifier.padding(8.dp)) {
+                        coil.compose.AsyncImage(o.imageUrl, null, Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(10.dp)).background(Color.White),
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                        Text(o.title, maxLines = 2, style = MaterialTheme.typography.labelMedium)
+                        Text(Money.egp(o.currentPrice), color = Color(0xFFE9B949), fontWeight = FontWeight.Bold)
+                        Text("أرخص بـ ${Money.egp(d.currentPrice - o.currentPrice)} · ${o.marketplaceName}", style = MaterialTheme.typography.labelSmall,
+                            color = com.dealsmasr.app.ui.theme.Success)
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** Reactions on a deal: 🔥 نار · ❤️ حبيته · 😮 واو · 🌹 وردة — one per customer, tap again to remove. */
 private val REACTIONS = listOf("fire" to "🔥", "love" to "❤️", "wow" to "😮", "rose" to "🌹")

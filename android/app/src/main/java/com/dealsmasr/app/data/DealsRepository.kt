@@ -356,6 +356,21 @@ class DealsRepository(
                 it.str("image_url"), it.num("price"), it.num("old_price"), epoch(it.str("posted_at")), it.str("posted_at"))
         }
 
+    /** «بدائل أرخص»: same kind of product (same category, shared name words), cheaper than this one, still on offer */
+    suspend fun cheaperAlternatives(d: DealDto, n: Int = 6): List<DealDto> {
+        val stop = setOf("for", "with", "and", "the", "من", "مع", "لـ", "على", "في", "و", "new", "pcs", "piece")
+        fun words(t: String) = t.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 3 && it !in stop }.toSet()
+        val mine = words(d.title)
+        if (mine.isEmpty()) return emptyList()
+        return dealDao.snapshot().map { it.toDto() }.asSequence()
+            .filter { it.active && it.id != d.id && it.currentPrice < d.currentPrice * 0.95 && it.currentPrice > d.currentPrice * 0.25 }
+            .filter { d.category == null || it.category == d.category }
+            .map { it to (words(it.title) intersect mine).size }
+            .filter { it.second >= 2 || (it.second >= 1 && mine.size <= 3) }
+            .sortedWith(compareByDescending<Pair<DealDto, Int>> { it.second }.thenBy { it.first.currentPrice })
+            .take(n).map { it.first }.toList()
+    }
+
     /** home-screen widget: biggest discounts that dropped in the last 24 h (any discount if none) */
     suspend fun widgetDeals(n: Int): List<DealDto> {
         val all = dealDao.snapshot().map { it.toDto() }.filter { it.active }
