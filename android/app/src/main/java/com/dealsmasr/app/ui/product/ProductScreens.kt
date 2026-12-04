@@ -1,5 +1,7 @@
 package com.dealsmasr.app.ui.product
 
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.unit.sp
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -195,25 +197,45 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
 
 @Composable
 fun PriceHistoryChart(points: List<PricePointDto>, modifier: Modifier) {
-    val line = MaterialTheme.colorScheme.primary
-    val grid = MaterialTheme.colorScheme.outline
+    val gold = Color(0xFFE9B949)
+    val grid = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val pts = remember(points) { points.sortedBy { it.checkedAt }.distinctBy { it.checkedAt } }
+    if (pts.isEmpty()) return
     Canvas(modifier) {
-        val prices = points.map { it.currentPrice }
-        val min = prices.min(); val max = prices.max()
-        val span = (max - min).takeIf { it > 0 } ?: 1.0
-        val t0 = points.first().checkedAt; val t1 = points.last().checkedAt
+        val prices = pts.map { it.currentPrice }
+        val lo = prices.min(); val hi = prices.max()
+        // a calm scale: a few % around the real range (small changes no longer look like cliffs)
+        val pad = maxOf((hi - lo) * 0.25, hi * 0.04, 1.0)
+        val min = lo - pad; val max = hi + pad
+        val left = 0f; val right = size.width - 120f; val top = 8f; val bottom = size.height - 26f
+        val t0 = pts.first().checkedAt; val t1 = pts.last().checkedAt
         val tSpan = (t1 - t0).takeIf { it > 0 } ?: 1L
-        fun x(t: Long) = ((t - t0).toFloat() / tSpan) * size.width
-        fun y(p: Double) = size.height - ((p - min) / span).toFloat() * (size.height * 0.85f) - size.height * 0.075f
-        drawLine(grid, Offset(0f, size.height), Offset(size.width, size.height))
-        val path = Path()
-        points.forEachIndexed { i, p ->
-            // step line: price holds until the next change
-            if (i == 0) path.moveTo(x(p.checkedAt), y(p.currentPrice))
-            else { path.lineTo(x(p.checkedAt), y(points[i - 1].currentPrice)); path.lineTo(x(p.checkedAt), y(p.currentPrice)) }
+        fun x(t: Long) = left + ((t - t0).toFloat() / tSpan) * (right - left)
+        fun y(p: Double) = bottom - ((p - min) / (max - min)).toFloat() * (bottom - top)
+        // grid + price labels (highest / lowest)
+        listOf(hi, lo).distinct().forEach { p ->
+            drawLine(grid, Offset(left, y(p)), Offset(right, y(p)), strokeWidth = 2f,
+                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(10f, 10f)))
+            drawText(measurer, Money.egp(p), Offset(right + 10f, y(p) - 18f),
+                style = androidx.compose.ui.text.TextStyle(color = labelColor, fontSize = 11.sp))
         }
-        path.lineTo(size.width, y(points.last().currentPrice))
-        drawPath(path, line, style = Stroke(width = 4f))
+        // step line (price holds until it changes) + soft gold fill under it
+        val path = Path()
+        pts.forEachIndexed { i, p ->
+            if (i == 0) path.moveTo(x(p.checkedAt), y(p.currentPrice))
+            else { path.lineTo(x(p.checkedAt), y(pts[i - 1].currentPrice)); path.lineTo(x(p.checkedAt), y(p.currentPrice)) }
+        }
+        path.lineTo(right, y(pts.last().currentPrice))
+        val fill = Path().apply { addPath(path); lineTo(right, bottom); lineTo(x(t0), bottom); close() }
+        drawPath(fill, androidx.compose.ui.graphics.Brush.verticalGradient(listOf(gold.copy(alpha = 0.28f), Color.Transparent), top, bottom))
+        drawPath(path, gold, style = Stroke(width = 5f, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+        drawCircle(gold, 9f, Offset(right, y(pts.last().currentPrice)))
+        // dates at both ends
+        val fmt = java.text.SimpleDateFormat("d/M", java.util.Locale("ar"))
+        drawText(measurer, fmt.format(java.util.Date(t0 * 1000)), Offset(left, bottom + 4f), style = androidx.compose.ui.text.TextStyle(color = labelColor, fontSize = 10.sp))
+        drawText(measurer, "النهارده", Offset(right - 60f, bottom + 4f), style = androidx.compose.ui.text.TextStyle(color = labelColor, fontSize = 10.sp))
     }
 }
 

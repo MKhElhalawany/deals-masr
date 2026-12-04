@@ -7,7 +7,7 @@ on:
     types: [completed]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: qa
   cancel-in-progress: true
@@ -42,6 +42,29 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: bash tools/qa_emulator.sh
+      - name: Contact sheet → release "qa-latest" (so the results can be looked at anywhere)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install -q pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw
+          import glob, os
+          fs = sorted(glob.glob("qa-shots/*.png"))
+          if fs:
+              ims = [Image.open(f).convert("RGB").resize((270, 600)) for f in fs]
+              W = 6; rows = (len(ims) + W - 1) // W
+              sheet = Image.new("RGB", (270 * W, 620 * rows), "white")
+              d = ImageDraw.Draw(sheet)
+              for i, (f, im) in enumerate(zip(fs, ims)):
+                  x, y = (i % W) * 270, (i // W) * 620
+                  sheet.paste(im, (x, y)); d.text((x + 4, y + 603), os.path.basename(f)[:40], fill="black")
+              sheet.save("qa-shots/sheet.jpg", quality=75)
+          PY
+          gh release delete qa-latest -y --cleanup-tag 2>/dev/null || true
+          ls qa-shots/sheet.jpg && gh release create qa-latest qa-shots/sheet.jpg qa-shots/logcat.txt --title "QA (emulator) — latest" \
+            --notes "run ${{ github.run_id }}" --prerelease --latest=false || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
