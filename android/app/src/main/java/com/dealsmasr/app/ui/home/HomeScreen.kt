@@ -215,18 +215,21 @@ fun HomeScreen(
                                 Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                                     Text("نسخة جديدة من لُقطة", color = Color.White, fontWeight = FontWeight.Bold)
                                     val sub = when (val st = upd) {
-                                        is com.dealsmasr.app.core.SelfUpdate.State.Downloading -> "بيتحمّل… ${st.pct}%"
+                                        is com.dealsmasr.app.core.SelfUpdate.State.Downloading ->
+                                            (if (st.small) "بيحمّل التعديلات بس" else "بيتحمّل") + (if (st.mb > 0) " (%.1f ميجا)".format(st.mb) else "") + "… ${st.pct}%"
+                                        is com.dealsmasr.app.core.SelfUpdate.State.Preparing -> "بيجهّز النسخة الجديدة… ${st.pct}%"
                                         com.dealsmasr.app.core.SelfUpdate.State.Installing -> "بيتثبّت… وافق على رسالة أندرويد"
                                         is com.dealsmasr.app.core.SelfUpdate.State.Failed -> st.msg
                                         else -> "فيها مميزات وتصليحات — دوس وهيتحدّث لوحده"
                                     }
                                     Text(sub, color = Color(0xFFCFC9FF), style = MaterialTheme.typography.bodySmall)
-                                    (upd as? com.dealsmasr.app.core.SelfUpdate.State.Downloading)?.let { st ->
-                                        androidx.compose.material3.LinearProgressIndicator(progress = { st.pct / 100f },
+                                    when (val st = upd) { is com.dealsmasr.app.core.SelfUpdate.State.Downloading -> st.pct
+                                        is com.dealsmasr.app.core.SelfUpdate.State.Preparing -> st.pct; else -> null }?.let { pct ->
+                                        androidx.compose.material3.LinearProgressIndicator(progress = { pct / 100f },
                                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp), color = Color(0xFFE9B949))
                                     }
                                 }
-                                Text(if (upd is com.dealsmasr.app.core.SelfUpdate.State.Downloading || upd is com.dealsmasr.app.core.SelfUpdate.State.Installing) "…" else "حدّث",
+                                Text(if (upd is com.dealsmasr.app.core.SelfUpdate.State.Downloading || upd is com.dealsmasr.app.core.SelfUpdate.State.Preparing || upd is com.dealsmasr.app.core.SelfUpdate.State.Installing) "…" else "حدّث",
                                     color = Color(0xFFE9B949), fontWeight = FontWeight.Bold)
                             }
                         }

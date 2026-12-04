@@ -288,7 +288,15 @@ jobs:
           cp app/build/outputs/apk/debug/app-debug.apk DealsMasr.apk
           TAG="build-${{ github.run_number }}-${{ github.run_attempt }}"
           if [ -n "$CONNECTED" ]; then
-            gh release create "$TAG" DealsMasr.apk --title "عروض مصر — نسخة ${{ github.run_number }}" \
+            # small updates: a patch from each of the last 3 published versions → phones download only the changes
+            shopt -s nullglob; mkdir -p patches old
+            pip install -q bsdiff4 || true
+            for t in $(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=8" -q '[.[]|select(.prerelease|not)|select(.tag_name|startswith("build-"))][0:3][].tag_name'); do
+              gh release download "$t" -R "$GITHUB_REPOSITORY" -p DealsMasr.apk -O "old/$t.apk" 2>/dev/null || continue
+              p=$(python3 ../tools/make_patch.py "old/$t.apk" DealsMasr.apk patches | tee /dev/stderr | cut -d: -f1) || continue
+              python3 ../tools/make_patch.py --check "old/$t.apk" "$p" DealsMasr.apk || rm -f "$p"
+            done
+            gh release create "$TAG" DealsMasr.apk patches/*.lqdp --title "عروض مصر — نسخة ${{ github.run_number }}" \
               --notes "connected:${{ github.sha }} $PUSH" --latest
             echo "connected=yes" >> "$GITHUB_OUTPUT"
           else
