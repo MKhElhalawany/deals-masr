@@ -12,12 +12,12 @@ DIED=""
 shot() { sleep "${2:-7}"; adb exec-out screencap -p > "$OUT/$1.png"; echo "📸 $1"
   [ -z "$(adb shell pidof $PKG 2>/dev/null)" ] && { echo "💀 the app is not running after: $1"; DIED="$DIED $1"; }; }
 start --es qa_email "$QA_EMAIL" --es qa_pw "$QA_PW"; shot 00_first_open 20
-adb shell am force-stop $PKG; start; shot 01_home 15
+adb shell am force-stop $PKG; sleep 3; start; shot 01_home 20
 for r in "deals?tier=" "deals?tier=new" "deals?tier=mega" "crazy?f=0" "restaurants" "search?q=iphone" "favorites" "orders" "assistant" "settings" "shein_cart"; do
   name=$(echo "$r" | tr '?=&' '___'); start --es route "$r"; shot "r_$name" 9
 done
 [ -n "${QA_DEAL:-}" ] && { start --es route "product/$QA_DEAL"; shot r_product 12
-  adb shell input touchscreen swipe 540 1500 540 400 600; shot r_product_2 4; adb shell input touchscreen swipe 540 1500 540 400 600; shot r_product_3 4; }
+  adb shell input touchscreen swipe 540 2000 540 700 900; shot r_product_2 4; adb shell input touchscreen swipe 540 2000 540 700 900; shot r_product_3 4; }
 start --es route "shein?u="; shot r_shein 25
 # random taps / scrolls for 2 minutes inside the app only
 adb shell monkey -p $PKG --pct-syskeys 0 --throttle 250 -s 42 400 >/dev/null 2>&1; shot 99_after_monkey 3
