@@ -17,10 +17,37 @@ async function tg(method: string, body: unknown): Promise<any> {
 const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]!));
 const money = (n: number) => Math.round(n).toLocaleString("en-US");
 
+/** Referral links, same rules as the app (app_config "affiliate"); loaded once per run. */
+let AFF: Record<string, Record<string, string>> | null = null;
+async function loadAff(rest: Rest) {
+  if (AFF) return;
+  AFF = (await rest("GET", "app_config?select=value&key=eq.affiliate", undefined, "").catch(() => []))?.[0]?.value ?? {};
+}
+export function affLink(url: string, id?: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    const r = Object.entries(AFF ?? {}).find(([k]) => host === k || host.endsWith("." + k))?.[1];
+    if (!r) return url;
+    if (r.casid && host.endsWith("jumia.com.eg")) {
+      const label = `casid*${r.casid}^type*jforce`;
+      const web = `${u.origin}${u.pathname}?utm_source=JFORCE&utm_medium=JF_Affiliate&utm_campaign=JF_Affiliate_EG&adj_label=${label}`;
+      const enc = (x: string) => encodeURIComponent(x).replace(/\*/g, "%2A");
+      const sku = id?.startsWith("jumia:") ? id.slice(6) : "";
+      if (!/^[A-Z0-9]{12,24}$/.test(sku) || !r.adjust_t) return web.split("adj_label=")[0] + "adj_label=" + enc(label);
+      return `https://aal4.adj.st/eg/d/${sku}?adjust_t=${encodeURIComponent(r.adjust_t)}&adjust_campaign=JF_Affiliate_EG` +
+        `&adjust_deeplink=${enc(`jumia://eg/d/${sku}?adj_label=${label}`)}&adjust_redirect=${enc(web)}`;
+    }
+    if (r.wrap?.includes("{url}")) return r.wrap.replace("{url}", encodeURIComponent(url));
+    for (const [k, v] of Object.entries(r)) if (k !== "wrap" && v && !u.searchParams.has(k)) u.searchParams.set(k, v);
+    return u.toString();
+  } catch { return url; }
+}
+
 function dealLine(d: any, i: number): string {
   const pct = Math.round(Number(d.deal_pct ?? 0));
   const was = d.original_price ? ` <s>${money(Number(d.original_price))}</s>` : "";
-  return `${i + 1}) <b>${esc(String(d.title).slice(0, 80))}</b>\n💰 ${money(Number(d.current_price))} ج.م${was} · -${pct}% · ${STORE_AR[d.store_id] ?? d.store_id}\n<a href="${esc(d.url)}">افتح العرض</a>`;
+  return `${i + 1}) <b>${esc(String(d.title).slice(0, 80))}</b>\n💰 ${money(Number(d.current_price))} ج.م${was} · -${pct}% · ${STORE_AR[d.store_id] ?? d.store_id}\n<a href="${esc(affLink(d.url, d.id))}">افتح العرض</a>`;
 }
 
 const COLS = "id,store_id,title,url,current_price,original_price,deal_pct";
@@ -52,6 +79,7 @@ async function channelJoined(u: any, rest: Rest) {
 
 /** Every few hours: the 3 strongest fresh deals not posted yet → the channel, as photos with price and link. */
 export async function dealsChannelPost(rest: Rest) {
+  await loadAff(rest);
   if (!dealsBotToken()) return { skipped: "no token" };
   const ch = (await rest("GET", "app_config?select=value&key=eq.tg_channel", undefined, "").catch(() => []))?.[0]?.value;
   if (!ch?.id) return { skipped: "no channel yet (make the bot an admin of a channel)" };
@@ -64,7 +92,7 @@ export async function dealsChannelPost(rest: Rest) {
     const pct = Math.round(Number(d.deal_pct ?? 0));
     const caption = `🔥 <b>-${pct}%</b> · ${esc(String(d.title).slice(0, 120))}\n💰 <b>${money(Number(d.current_price))} ج.م</b>` +
       (d.original_price ? ` بدل <s>${money(Number(d.original_price))}</s>` : "") + ` · ${STORE_AR[d.store_id] ?? d.store_id}\n\n` +
-      `<a href="${esc(d.url)}">🛒 افتح العرض</a> · <a href="${APP_LINK}">📲 حمّل لُقطة</a>`;
+      `<a href="${esc(affLink(d.url, d.id))}">🛒 افتح العرض</a> · <a href="${APP_LINK}">📲 حمّل لُقطة</a>`;
     const r = d.image_url ? await tg("sendPhoto", { chat_id: ch.id, photo: d.image_url, caption, parse_mode: "HTML" }) : null;
     const ok = r?.ok || (await tg("sendMessage", { chat_id: ch.id, text: caption, parse_mode: "HTML" }))?.ok;
     if (ok) { sent++; posted.push(d.id); }
@@ -76,6 +104,7 @@ export async function dealsChannelPost(rest: Rest) {
 
 /** One message from Telegram (webhook). */
 export async function dealsBotUpdate(update: any, rest: Rest) {
+  await loadAff(rest);
   if (update?.my_chat_member) return await channelJoined(update.my_chat_member, rest);
   const m = update?.message;
   const chat = m?.chat?.id, text = String(m?.text ?? "").trim();
@@ -111,6 +140,7 @@ export async function dealsBotUpdate(update: any, rest: Rest) {
 
 /** Daily digest to every subscriber (about 25 messages per second, Telegram's limit). */
 export async function dealsBotDigest(rest: Rest) {
+  await loadAff(rest);
   if (!dealsBotToken()) return { skipped: "no token" };
   const top = await freshDeals(rest, 8);
   if (!top.length) return { skipped: "no fresh deals" };

@@ -84,8 +84,8 @@ import com.dealsmasr.app.ui.components.relativeTime
 import com.dealsmasr.app.ui.components.userMessage
 import kotlinx.coroutines.launch
 
-fun openUrl(ctx: Context, url: String) {
-    val target = com.dealsmasr.app.core.Affiliate.wrap(url)   // store referral programme, when the owner joined it
+fun openUrl(ctx: Context, url: String, dealId: String? = null) {
+    val target = com.dealsmasr.app.core.Affiliate.wrap(url, dealId)   // store referral programme, when the owner joined it
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
 
@@ -123,7 +123,7 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                 deal?.let { d ->
                     IconButton(onClick = {
                         val text = "${d.title}\n${Money.egp(d.currentPrice)}" + (if (d.hasOriginal) " بدل ${Money.egp(d.originalPrice)}" else "") +
-                            " (-${d.discountPct.toInt()}%)\n${com.dealsmasr.app.core.Affiliate.wrap(d.url)}\n\n🔥 لقيته على «لُقطة» — أكبر خصومات مصر + شي إن لحد بابك:\n$APP_LINK"
+                            " (-${d.discountPct.toInt()}%)\n${com.dealsmasr.app.core.Affiliate.wrap(d.url, d.id)}\n\n🔥 لقيته على «لُقطة» — أكبر خصومات مصر + شي إن لحد بابك:\n$APP_LINK"
                         scope.launch { com.dealsmasr.app.core.ShareCard.share(ctx, d.title, d.imageUrl, d.currentPrice,
                             d.originalPrice.takeIf { d.hasOriginal }, d.discountPct.toInt(), d.marketplaceName, text) }
                     }) {
@@ -178,7 +178,7 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                 VerifyDeal(d.id)       // «يستاهل ولا لأ؟» first
                 CompareButton(d)       // then «قارنه بمنتج تاني»
                 CheaperAlternatives(d)
-                Button(onClick = { openUrl(ctx, d.url) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                Button(onClick = { openUrl(ctx, d.url, d.id) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
                     Spacer(Modifier.width(8.dp))
                     Text("اذهب للعرض على ${d.marketplaceName}")
