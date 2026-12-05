@@ -1,5 +1,7 @@
 package com.dealsmasr.app.ui.deals
 
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.launch
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
@@ -93,6 +95,35 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
         )
     }
 
+    // past the phone's copy: next pages straight from the server, same filters
+    val more = remember(tier, sort, stores, cat, sub) { androidx.compose.runtime.mutableStateListOf<com.dealsmasr.app.data.remote.DealDto>() }
+    var moreEnd by remember(tier, sort, stores, cat, sub) { mutableStateOf(false) }
+    var moreBusy by remember(tier, sort, stores, cat, sub) { mutableStateOf(false) }
+    var morePage by remember(tier, sort, stores, cat, sub) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val all = remember(shown, more.size) {
+        val ids = shown.mapTo(HashSet()) { it.id }
+        shown + more.filter { it.id !in ids }
+    }
+    fun loadMore() {
+        if (moreBusy || moreEnd) return
+        moreBusy = true
+        val isNew = tier == NEW_TAB
+        val range = if (isNew) null else tier?.let { DealMath.tierRange(it, s.tiers) }
+        scope.launch {
+            runCatching {
+                vm.repo.pageDeals(stores, cat, sub, range?.first, range?.second,
+                    if (isNew) System.currentTimeMillis() / 1000 - 48 * 3600 else null,
+                    if (isNew) DealSort.NEWEST else sort, morePage * 60)
+            }.onSuccess { page ->
+                morePage++
+                more += page.map { it.copy(tier = DealMath.classify(it.discountPct, s.tiers)?.key) }
+                if (page.size < 60) moreEnd = true
+            }
+            moreBusy = false
+        }
+    }
+
     var shareDeal by remember { mutableStateOf(false) }
     if (shareDeal) com.dealsmasr.app.ui.components.ShareDealDialog { shareDeal = false }
     Scaffold(topBar = {
@@ -160,7 +191,11 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                 when {
                     s.deals.isEmpty() && s.error != null -> Box(Modifier.padding(top = headerDp)) { ErrorState(s.error!!, { vm.refresh() }) }
                     s.deals.isEmpty() && !s.loaded -> Box(Modifier.padding(top = headerDp)) { SkeletonGrid() }
-                    shown.isEmpty() -> Box(Modifier.padding(top = headerDp)) { MessageState(Icons.Outlined.LocalOffer, "لا توجد عروض في هذا القسم الآن",
+                    all.isEmpty() && !moreEnd -> Box(Modifier.padding(top = headerDp)) {
+                        LaunchedEffect(tier, sort, stores, cat, sub) { loadMore() }
+                        SkeletonGrid()
+                    }
+                    all.isEmpty() -> Box(Modifier.padding(top = headerDp)) { MessageState(Icons.Outlined.LocalOffer, "لا توجد عروض في هذا القسم الآن",
                         "جرّب قسم أو متجر تاني") }
                     else -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(160.dp),
@@ -169,11 +204,17 @@ fun DealsScreen(initialTier: String?, onCrazy: () -> Unit = {}, onProduct: (Stri
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
-                            Text("${shown.size} عرض · ${if (tier == NEW_TAB) "الأحدث" else sort.labelAr}", style = MaterialTheme.typography.labelMedium,
+                            Text("${all.size}${if (moreEnd) "" else "+"} عرض · ${if (tier == NEW_TAB) "الأحدث" else sort.labelAr}", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        items(shown, key = { it.id }) { d ->
+                        items(all, key = { it.id }) { d ->
                             ProductCard(d, d.id in s.favoriteIds, { vm.toggleFavorite(d) }, { onProduct(d.id) })
+                        }
+                        if (!moreEnd) item(span = { GridItemSpan(maxLineSpan) }) {
+                            LaunchedEffect(all.size) { loadMore() }   // reached the end → next page from the server
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                                androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                            }
                         }
                     }
                 }

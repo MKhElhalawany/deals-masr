@@ -96,7 +96,7 @@ data class DealsState(
 )
 
 /** Shared by Home and Deals tabs: cached snapshot + background refresh. */
-class DealsViewModel(private val repo: DealsRepository, private val settings: SettingsStore) : ViewModel() {
+class DealsViewModel(val repo: DealsRepository, private val settings: SettingsStore) : ViewModel() {
     private val ui = MutableStateFlow(Triple(false, null as String?, false))
 
     val state: StateFlow<DealsState> = combine(repo.cachedDeals, repo.favoriteIds, settings.settings, ui) { deals, favs, s, u ->

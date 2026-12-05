@@ -81,6 +81,31 @@ class DealsRepository(
     private fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.contentOrNull
     private fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.doubleOrNull
 
+    /**
+     * «حمّل كمان»: the phone keeps only part of the deals; past the end of the list, the next page comes straight
+     * from the server with the same filters, so no deal is out of reach.
+     */
+    suspend fun pageDeals(stores: Set<String>, cat: String?, sub: String?, minPct: Double?, maxPct: Double?, sinceSec: Long?,
+                          sort: com.dealsmasr.app.core.DealSort, offset: Int, limit: Int = 60): List<DealDto> {
+        val f = mutableListOf("select=$cols", "active=eq.true", "deal_pct=gte.${minPct ?: 10.0}", "audit_status=neq.fake")
+        maxPct?.let { f += "deal_pct=lt.$it" }
+        if (stores.isNotEmpty()) f += "store_id=in.(${stores.joinToString(",")})"
+        when {
+            sub != null && cat != null -> f += "category=eq.${enc("$cat/$sub")}"
+            cat != null -> f += "category=like.${enc("$cat/*")}"
+        }
+        sinceSec?.let { f += "deal_since=gte.${enc(java.time.Instant.ofEpochSecond(it).toString())}" }
+        f += "order=" + when (sort) {
+            com.dealsmasr.app.core.DealSort.PRICE_ASC -> "current_price.asc"
+            com.dealsmasr.app.core.DealSort.PRICE_DESC -> "current_price.desc"
+            com.dealsmasr.app.core.DealSort.NEWEST -> "deal_since.desc"
+            com.dealsmasr.app.core.DealSort.POPULAR -> "rating_count.desc.nullslast"
+            else -> "deal_pct.desc.nullslast"
+        } + ",id.asc"
+        f += "offset=$offset"; f += "limit=$limit"
+        return rows(supabase.select("deals", f.joinToString("&"))).map { toDeal(it) }
+    }
+
     private fun toDeal(o: JsonObject): DealDto {
         val orig = o.num("original_price") ?: 0.0
         val cur = o.num("current_price") ?: 0.0
