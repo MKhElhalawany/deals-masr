@@ -108,7 +108,8 @@ class DealsRepository(
         if (!syncLoaded) { settings.syncState().let { (c, f) -> lastSyncIso = c; lastFullSync = f }; syncLoaded = true }
         val before = dealDao.snapshot().associateBy { it.id }
         val now = System.currentTimeMillis()
-        val full = lastSyncIso == null || before.isEmpty() || now - lastFullSync > 72 * 3_600_000L   // full snapshot every 3 days (less data), changes in between
+        val full = lastSyncIso == null || before.isEmpty() || now - lastFullSync > 72 * 3_600_000L ||
+            before.values.map { it.marketplace }.toSet().size < 4   // a store missing from the cache (e.g. pushed out earlier) → re-snapshot   // full snapshot every 3 days (less data), changes in between
         val list = ArrayList<JsonObject>()
         if (full) {
             // fresh snapshot: the newest drops + the biggest discounts (what the home screen shows)
