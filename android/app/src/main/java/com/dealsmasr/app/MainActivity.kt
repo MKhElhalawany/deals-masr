@@ -35,6 +35,11 @@ class MainActivity : ComponentActivity() {
     private var external by mutableStateOf(ExternalNav())
     private var sharedText by mutableStateOf<String?>(null)
 
+    override fun onResume() {
+        super.onResume()
+        runCatching { com.dealsmasr.app.core.RateApp.maybeAsk(this) }   // back from a deal → maybe Play's rating card
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()

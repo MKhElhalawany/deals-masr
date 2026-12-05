@@ -85,6 +85,7 @@ import com.dealsmasr.app.ui.components.userMessage
 import kotlinx.coroutines.launch
 
 fun openUrl(ctx: Context, url: String, dealId: String? = null) {
+    if (dealId != null) com.dealsmasr.app.core.RateApp.dealOpened(ctx)
     val target = com.dealsmasr.app.core.Affiliate.wrap(url, dealId)   // store referral programme, when the owner joined it
     runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(target)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
