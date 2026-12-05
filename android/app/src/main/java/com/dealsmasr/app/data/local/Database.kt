@@ -160,6 +160,10 @@ abstract class DealDao {
     /** Keeps the phone's copy small: the newest / biggest [keep] deals (the home screen never needs thousands). */
     @Query("DELETE FROM deals WHERE id NOT IN (SELECT id FROM deals ORDER BY dealSince DESC, discountPct DESC LIMIT :keep)")
     abstract suspend fun keepTop(keep: Int): Int
+    /** Same, but per store, so a store whose scan paused (older deals) isn't pushed out by a busy one. */
+    @Query("""DELETE FROM deals WHERE id NOT IN (SELECT d.id FROM deals d WHERE (SELECT COUNT(*) FROM deals x
+        WHERE x.marketplace = d.marketplace AND (x.dealSince > d.dealSince OR (x.dealSince = d.dealSince AND x.id < d.id))) < :perStore)""")
+    abstract suspend fun keepTopPerStore(perStore: Int): Int
     @Query("DELETE FROM deals") abstract suspend fun clear()
     @Insert(onConflict = OnConflictStrategy.REPLACE) abstract suspend fun insertAll(items: List<DealEntity>)
 

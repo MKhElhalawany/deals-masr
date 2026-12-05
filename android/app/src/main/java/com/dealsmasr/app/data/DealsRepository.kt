@@ -114,6 +114,9 @@ class DealsRepository(
             // fresh snapshot: the newest drops + the biggest discounts (what the home screen shows)
             list += rows(supabase.select("deals", "select=$cols&active=eq.true&order=deal_since.desc&limit=500"))
             list += rows(supabase.select("deals", "select=$cols&active=eq.true&order=deal_pct.desc.nullslast&limit=400"))
+            // + every store's best, so a store whose scan is paused (older deals) still shows in its own tab
+            for (st in listOf("amazon", "noon", "jumia", "townteam"))
+                runCatching { list += rows(supabase.select("deals", "select=$cols&active=eq.true&store_id=eq.$st&deal_pct=gte.15&order=deal_pct.desc.nullslast&limit=150")) }
         } else {
             // gte (not gt): rows written in one batch share a timestamp; re-reading the boundary row is harmless
             var cursor = lastSyncIso!!
@@ -132,7 +135,7 @@ class DealsRepository(
         } else {
             dealDao.upsertAll(deals.filter { it.active }.map { it.toEntity() })
             deals.filter { !it.active }.forEach { dealDao.delete(it.id) }
-            dealDao.keepTop(1500)
+            dealDao.keepTopPerStore(600)
         }
         list.mapNotNull { it.str("updated_at") }.maxOrNull()?.let { if (lastSyncIso == null || it > lastSyncIso!!) lastSyncIso = it }
             ?: run { if (lastSyncIso == null) lastSyncIso = java.time.Instant.now().toString() }
