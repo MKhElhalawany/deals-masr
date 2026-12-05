@@ -238,6 +238,14 @@ class DealsRepository(
     data class PriceOffer(val store: String, val price: Double, val url: String, val here: Boolean,
                           val inStock: Boolean? = null, val note: String? = null)
 
+    /** price read from the store page right now: (price, was, stock or null); null when it couldn't be read */
+    suspend fun livePrice(id: String): Triple<Double, Double, Boolean?>? = runCatching {
+        val o = json.parseToJsonElement(supabase.fn("api", buildJsonObject { put("action", "live_price"); put("deal_id", id) })).jsonObject
+        if (o["checked"]?.jsonPrimitive?.booleanOrNull == false) return@runCatching null
+        val p = o["price"]?.jsonPrimitive?.doubleOrNull ?: return@runCatching null
+        Triple(p, o["was"]?.jsonPrimitive?.doubleOrNull ?: p, o["stock"]?.jsonPrimitive?.booleanOrNull)
+    }.getOrNull()
+
     suspend fun verify(id: String): Verdict {
         // the first check of a product can take longer than one request allows; the server keeps working and saves the
         // answer, so trying again (quietly) gets it instead of showing "no internet"

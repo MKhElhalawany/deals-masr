@@ -160,7 +160,28 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                 listOfNotNull(d.brand?.let { "الماركة: $it" }, "البائع: ${d.seller ?: d.marketplaceName}").joinToString(" · ").let {
                     Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                PriceBlock(d.currentPrice, d.originalPrice, d.savings, minPct = d.discountPct)
+                // ✓ the price on the store page right now (scans are minutes–hours old; marketplace prices move)
+                var live by remember(d.id) { mutableStateOf<Triple<Double, Double, Boolean?>?>(null) }
+                var liveDone by remember(d.id) { mutableStateOf(false) }
+                LaunchedEffect(d.id) {
+                    live = kotlinx.coroutines.withTimeoutOrNull(9_000) { c.deals.livePrice(d.id) }
+                    liveDone = true
+                }
+                val cur = live?.first ?: d.currentPrice
+                val orig = d.originalPrice
+                PriceBlock(cur, orig, (orig - cur).coerceAtLeast(0.0), minPct = if (orig > cur) (1 - cur / orig) * 100 else d.discountPct)
+                when {
+                    !liveDone -> Text("⏳ بنتأكد من السعر على ${d.marketplaceName} دلوقتي…", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    live == null -> Text("السعر من آخر تحديث ${relativeTime(d.lastChecked)} — ممكن يكون اتغير، اتأكد على ${d.marketplaceName}",
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    live!!.third == false -> Text("⚠️ ${d.marketplaceName} بتقول إنه خلصان دلوقتي", style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error)
+                    kotlin.math.abs(live!!.first - live!!.second) >= 0.5 -> Text(
+                        "🔄 السعر اتغير على ${d.marketplaceName}: كان ${Money.egp(live!!.second)} وبقى ${Money.egp(live!!.first)} دلوقتي",
+                        style = MaterialTheme.typography.labelMedium, color = if (live!!.first > live!!.second) MaterialTheme.colorScheme.error else Color(0xFF2E9E5B))
+                    else -> Text("✓ السعر متأكد منه على ${d.marketplaceName} دلوقتي", style = MaterialTheme.typography.labelMedium, color = Color(0xFF2E9E5B))
+                }
                 d.bestPrice?.takeIf { it < d.currentPrice }?.let { bp ->
                     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = RoundedCornerShape(12.dp)) {
                         Text("💳 بالكوبونات أو عروض البنوك على ${d.marketplaceName} ممكن توصل لـ ${Money.egp(bp)} (خصم إضافي ${Money.plain(d.currentPrice - bp)})",
@@ -176,7 +197,7 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                 Text("الخصم ده نازل من ${relativeTime(d.dealSince)}", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 LaunchedEffect(d.id) { c.deals.countOpen(d.id) }
-                VerifyDeal(d.id)       // «يستاهل ولا لأ؟» first
+                if (liveDone) VerifyDeal(d.id)       // «يستاهل ولا لأ؟» first (after the live price, so it judges today's price)
                 CompareButton(d)       // then «قارنه بمنتج تاني»
                 Button(onClick = { openUrl(ctx, d.url, d.id) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null)

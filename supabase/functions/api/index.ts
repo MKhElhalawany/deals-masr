@@ -280,6 +280,26 @@ async function expand(b: any) {
   return { groups };
 }
 
+/**
+ * The price right now, read from the store's own product page the moment a customer opens the deal (our scans are
+ * minutes–hours old and marketplace prices move). Saves it, so the list, the verdict and everyone else see it too.
+ */
+async function livePrice(dealId: string) {
+  const d = (await rest("GET", `deals?select=id,url,current_price,original_price,last_checked&id=eq.${enc(dealId)}`))[0];
+  if (!d) return { error: "gone" };
+  const was = Number(d.current_price);
+  if (d.last_checked && Date.now() - Date.parse(d.last_checked) < 10 * 60_000) return { price: was, was, changed: false, fresh: true };
+  const p = await pagePrice(d.url).catch(() => null);
+  if (!p) return { price: was, was, changed: false, checked: false };
+  const ok = p.price > 0 && p.price > was * 0.3 && p.price < was * 3;   // a wrong number on the page never replaces ours
+  const price = ok ? p.price : was;
+  const patch: Record<string, unknown> = { last_checked: new Date().toISOString() };
+  if (ok && Math.abs(price - was) >= 0.5) patch.current_price = price;
+  if (ok && d.original_price && price > Number(d.original_price)) patch.original_price = price;
+  await rest("PATCH", `deals?id=eq.${enc(dealId)}`, patch, "return=minimal").catch(() => {});
+  return { price, was, changed: ok && Math.abs(price - was) >= 0.5, stock: p.stock, checked: ok };
+}
+
 async function verify(dealId: string) {
   const d = (await rest("GET", `deals?select=${COLS}&id=eq.${enc(dealId)}`))[0];
   if (!d) return { error: "العرض ده مبقاش موجود" };
@@ -665,6 +685,7 @@ Deno.serve(async (req) => {
     else if (b.action === "image_search") out = await imageSearch(b);
     else if (b.action === "image_prices") out = await imagePrices(b);
     else if (b.action === "verify") out = await verify(String(b.deal_id ?? ""));
+    else if (b.action === "live_price") out = await livePrice(String(b.deal_id ?? ""));
     else if (b.action === "chat") out = await chat(b, uid);
     else if (b.action === "status") out = { ai: geminiConfigured() };
     else if (b.action === "image_query") out = await imageQuery(b);
