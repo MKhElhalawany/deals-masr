@@ -177,12 +177,12 @@ fun ProductScreen(id: String, onBack: () -> Unit) {
                 LaunchedEffect(d.id) { c.deals.countOpen(d.id) }
                 VerifyDeal(d.id)       // «يستاهل ولا لأ؟» first
                 CompareButton(d)       // then «قارنه بمنتج تاني»
-                CheaperAlternatives(d)
                 Button(onClick = { openUrl(ctx, d.url, d.id) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null)
                     Spacer(Modifier.width(8.dp))
                     Text("اذهب للعرض على ${d.marketplaceName}")
                 }
+                CheaperAlternatives(d)   // under the buy button
                 Text("💚 دوس القلب فوق وهنبلغك أول ما سعره ينزل تاني", style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (d.history.size >= 2) {
