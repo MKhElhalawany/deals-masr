@@ -80,7 +80,7 @@ def main():
     sent = {"n": 0}
 
     def probe(store, url, robots: Robots | None, why: str):
-        if sent["n"] >= 14 or sum(1 for r in RAW.get(store, []) if "skipped" not in r) >= 5:   # hard budget
+        if sent["n"] >= 16 or sum(1 for r in RAW.get(store, []) if "skipped" not in r) >= 5:   # hard budget
             RAW.setdefault(store, []).append({"url": url, "skipped": "budget reached", "why": why})
             return None
         if robots is not None and not robots.ok(url):
@@ -97,14 +97,14 @@ def main():
         r = probe(store, f"{origin}/robots.txt", None, "robots.txt")
         return r, Robots(r.get("robots") if r and r.get("status") == 200 else None)
 
-    # ── Probe 5 (run once): new Egyptian stores — robots.txt + one search page each
+    # ── Probe 6 (run once): Chinese stores for the admin PS5 watcher — robots.txt + one page each
+    q = "PS5%20%E6%97%A5%E7%89%88%20%E6%95%B0%E5%AD%97%E7%89%88"   # PS5 日版 数字版
     for store, origin, pages in (
-        ("btech", "https://btech.com", ["https://btech.com/en/catalogsearch/result/?q=air+fryer"]),
-        ("raneen", "https://www.raneen.com", ["https://www.raneen.com/en/catalogsearch/result/?q=air+fryer"]),
-        ("2b", "https://2b.com.eg", ["https://2b.com.eg/en/catalogsearch/result/?q=air+fryer"]),
-        ("elaraby", "https://www.elarabygroup.com", ["https://www.elarabygroup.com/en/catalogsearch/result/?q=air+fryer"]),
-        ("carrefour", "https://www.carrefouregypt.com", ["https://www.carrefouregypt.com/mafegy/en/search?keyword=air%20fryer"]),
-        ("dubaiphone", "https://dubaiphone.net", ["https://dubaiphone.net/?s=iphone&post_type=product"]),
+        ("jd", "https://item.jd.com", ["https://item.jd.com/100081991190.html"]),
+        ("jd-m", "https://item.m.jd.com", ["https://item.m.jd.com/product/100081991190.html"]),
+        ("pdd", "https://mobile.yangkeduo.com", [f"https://mobile.yangkeduo.com/search_result.html?search_key={q}"]),
+        ("taobao", "https://s.taobao.com", [f"https://s.taobao.com/search?q={q}"]),
+        ("smzdm", "https://search.smzdm.com", [f"https://search.smzdm.com/?c=faxian&s={q}&v=b"]),
     ):
         _, rb = robots_of(store, origin)
         for u in pages:
