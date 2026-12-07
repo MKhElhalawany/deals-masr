@@ -101,10 +101,7 @@ def main():
     q = "PS5%20%E6%97%A5%E7%89%88%20%E6%95%B0%E5%AD%97%E7%89%88"   # PS5 日版 数字版
     for store, origin, pages in (
         ("jd", "https://item.jd.com", ["https://item.jd.com/100081991190.html"]),
-        ("jd-m", "https://item.m.jd.com", ["https://item.m.jd.com/product/100081991190.html"]),
-        ("pdd", "https://mobile.yangkeduo.com", [f"https://mobile.yangkeduo.com/search_result.html?search_key={q}"]),
-        ("taobao", "https://s.taobao.com", [f"https://s.taobao.com/search?q={q}"]),
-        ("smzdm", "https://search.smzdm.com", [f"https://search.smzdm.com/?c=faxian&s={q}&v=b"]),
+        ("jd-hk", "https://mitem.jd.hk", ["https://mitem.jd.hk/product/100081991190.html"]),
     ):
         _, rb = robots_of(store, origin)
         for u in pages:

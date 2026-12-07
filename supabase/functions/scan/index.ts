@@ -417,7 +417,7 @@ const PROBE_HOSTS = ["www.amazon.eg", "www.noon.com", "www.jumia.com.eg", "www.d
   "lcwaikiki.eg", "townteam.com", "www.townteam.com", "www.townteam.com.eg", "townteam.com.eg", "www.raneen.com", "raneen.com", "btech.com", "www.btech.com", "2b.com.eg", "www.2b.com.eg", "www.elarabygroup.com", "elarabygroup.com",
   "www.carrefouregypt.com", "dubaiphone.net", "www.dubaiphone.net", "eg.pricena.com", "yaoota.com", "t.me",
   // admin PS5 watcher (China): feasibility probe
-  "item.jd.com", "item.m.jd.com", "mobile.yangkeduo.com", "s.taobao.com", "search.smzdm.com", "www.smzdm.com"];
+  "item.jd.com", "item.m.jd.com", "mobile.yangkeduo.com", "s.taobao.com", "search.smzdm.com", "www.smzdm.com", "mitem.jd.hk"];
 async function probe(url: string) {
   const u = new URL(url);
   if (!PROBE_HOSTS.includes(u.hostname)) return { error: "host not allowed" };
@@ -452,7 +452,10 @@ async function probe(url: string) {
       noonProductLinks: count(/href="[^"]*\/p\//g), noonSalePrice: count(/sale_price/g), jumiaCards: count(/<article class="prd/g),
       jsonLdProduct: count(/"@type"\s*:\s*"Product"/g), strikeTags: count(/<(del|s)\b|line-through|class="[^"]*(old|was|strike)[^"]*"/gi),
       priceWords: count(/(EGP|ج\.م|جنيه)/g), cny: count(/[¥￥]\s?\d/g), ps5: count(/PS5/gi), nextData: html.includes("__NEXT_DATA__") || html.includes("self.__next_f") },
-    parsed, cnySample: (() => { const i = html.search(/[¥￥]\s?\d/); return i < 0 ? "" : html.slice(Math.max(0, i - 300), i + 200).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 400); })(),
+    parsed, priceSnips: [...html.matchAll(/(jdPrice|finalPrice|"p"\s*:\s*"?\d|price["']?\s*[:=])/gi)].slice(0, 12)
+      .map((m) => html.slice(Math.max(0, (m.index ?? 0) - 120), (m.index ?? 0) + 180).replace(/\s+/g, " ")),
+    scriptVars: [...new Set([...html.matchAll(/window\.(_[A-Za-z]+|__[A-Za-z_]+)\s*=/g)].map((m) => m[1]))].slice(0, 30),
+    cnySample: (() => { const i = html.search(/[¥￥]\s?\d/); return i < 0 ? "" : html.slice(Math.max(0, i - 300), i + 200).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 400); })(),
     amazonDepartments: dropdown.length, amazonDepartmentSample: dropdown.slice(0, 60),
     linkCount: links.length, linkSample: links.filter((l) => !/\.(js|css|png|jpg|svg|ico|woff)/.test(l)).slice(0, 150) };
 }
